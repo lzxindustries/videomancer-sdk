@@ -276,6 +276,7 @@ The first draft is rarely perfect. Common follow-up prompts:
 | Uses too many BRAMs | *"I need this under 16 BRAMs. Can you share the delay buffer across Y/U/V?"* |
 | Want to add a parameter | *"Add a toggle on switch 9 that switches between horizontal and diagonal displacement."* |
 | Want presets | *"Add three factory presets: 'Gentle' with low displacement, 'Aggressive' with max displacement, and 'Slow Drift' with low speed."* |
+| Knobs are already dialed in on hardware | Run `python3 scripts/capture_preset.py --preset N` (or `--defaults`) with Videomancer connected over USB serial. It writes the live manual values into the TOML for the loaded `program_id`. |
 
 ### Providing error context
 

@@ -41,6 +41,7 @@ bash clean_programs.sh
 - `tools/toml-converter/` - TOML to binary converter
 - `tools/toml-validator/` - Configuration validator
 - `tools/vmprog-packer/` - Package creator
+- `scripts/capture_preset.py` - Read live knob values over USB serial into a factory preset or the parameter defaults
 
 ## Testing Programs
 

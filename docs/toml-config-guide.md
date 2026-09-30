@@ -320,3 +320,14 @@ cd tools/toml-converter
 python3 toml_to_config_binary.py your_program.toml output.bin
 ```
 
+**Capture live values from a connected Videomancer** into factory preset N, or into each parameter's initial value. The script sends `program info` and `program state` on the USB serial shell, finds the TOML with that `program_id`, and writes the current manual values. Toggle switches are stored as 0 or 1. Modulation (time, space, slope, source) is not part of a factory preset.
+
+```bash
+python3 scripts/capture_preset.py --preset 0
+python3 scripts/capture_preset.py --preset 2 --name "Tight"
+python3 scripts/capture_preset.py --defaults
+python3 scripts/capture_preset.py --preset 0 --toml programs/sabattier/sabattier.toml --dry-run
+```
+
+Pass `--port` if the Videomancer CDC port is not detected (VID `16D0`, PID `14DB`). Do not open the port at 1200 baud; that reboots the device into BOOTSEL. When the same `program_id` exists in more than one tree, run the script from the program directory or pass `--toml`.
+

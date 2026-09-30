@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`scripts/capture_preset.py`** — Read the loaded program's manual parameter
+  values over the USB serial shell and write them into factory preset N, or
+  into parameter defaults, in the TOML identified by `program_id`.
+
 ## [1.0.0-rc.47] - 2026-08-14
 
 ### Fixed
