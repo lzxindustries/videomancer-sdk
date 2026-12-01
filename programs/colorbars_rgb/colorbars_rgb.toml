@@ -8,7 +8,7 @@ program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "Lars Larsen"
 license = "GPL-3.0"
-categories = ["Analysis"]
+categories = ["Utility"]
 program_type = "synthesis"
 description = "Direct-RGB reference color bars with EBU and SMPTE+PLUGE patterns, 75/100% level, blue-only, mono, and bypass"
 hardware_compatibility = ["rev_b"]

@@ -10,7 +10,7 @@ program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "Lars Larsen"
 license = "GPL-3.0"
-categories = ["Craft"]
+categories = ["Material", "Edges"]
 program_type = "processing"
 description = "Gold crack-repair line overlay detecting source edges and rendering gold repair lines"
 hardware_compatibility = ["rev_b"]

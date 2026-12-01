@@ -8,7 +8,7 @@ abi_version = ">=1.0,<2.0"
 program_name = "Passthru GBR422"
 author = "Lars Larsen"
 license = "GPL-3.0"
-categories = ["Color"]
+categories = ["Utility"]
 program_type = "processing"
 description = "1-cycle GBR422 passthrough (gbr422_20b). G on Y bus, B/R on C."
 url = "https://github.com/lzxindustries/videomancer-sdk"

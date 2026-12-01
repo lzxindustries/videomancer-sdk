@@ -10,7 +10,7 @@ program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "Lars Larsen"
 license = "GPL-3.0"
-categories = ["Film"]
+categories = ["Camera", "Edges"]
 program_type = "processing"
 description = "Sabattier pseudo-solarization with partial tonal reversal, Mackie line edge glow, per-channel processing, and equidensity mode"
 hardware_compatibility = ["rev_b"]
