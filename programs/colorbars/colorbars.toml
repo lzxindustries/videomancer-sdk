@@ -10,7 +10,7 @@ program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "Lars Larsen"
 license = "GPL-3.0"
-categories = ["Analysis"]
+categories = ["Utility"]
 program_type = "processing"
 description = "Reference color bar generator with EBU 8-bar and SMPTE+PLUGE modes, 75/100% amplitude, and blue-only calibration"
 hardware_compatibility = ["rev_b"]

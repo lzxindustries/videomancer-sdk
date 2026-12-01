@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Program categories** — 18 categories in six families replace the 37 used
+  since multi-category support: Utility, Color, Mix, Analog, Glitch, Mosaic,
+  Warp, Mirror, Time, Edges, Print, Material, Computer, Camera, Arcade, Scene,
+  Pattern and Op-Art. The first category is the primary tag. The 27 retired
+  names stay in the schema enum, listed in a new `items.x-deprecated` key, so
+  existing TOMLs still validate; the validator warns on them and the TOML
+  editor no longer offers them. The editor embeds the current schema again.
+  The example programs and template use the new names. See
+  `docs/program-categories.md`.
+
 ### Added
 
 - **`scripts/capture_preset.py`** — Read the loaded program's manual parameter

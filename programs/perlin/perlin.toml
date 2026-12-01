@@ -10,7 +10,7 @@ program_version = "0.1.0"
 abi_version = ">=1.0,<2.0"
 author = "Lars Larsen"
 license = "GPL-3.0"
-categories = ["Render"]
+categories = ["Pattern", "Warp"]
 program_type = "processing"
 description = "Gradient noise synthesizer with four BRAM colour palettes, domain-warp feedback, two-octave fBm, and animated cycling."
 hardware_compatibility = ["rev_b"]

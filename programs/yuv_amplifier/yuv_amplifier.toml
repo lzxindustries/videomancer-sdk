@@ -10,7 +10,7 @@ program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "Lars Larsen"
 license = "GPL-3.0"
-categories = ["Color"]
+categories = ["Utility", "Color"]
 program_type = "processing"
 description = "YUV Amplifier video processing program"
 hardware_compatibility = ["rev_b"]

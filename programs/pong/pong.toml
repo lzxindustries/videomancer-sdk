@@ -10,7 +10,7 @@ program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "Lars Larsen"
 license = "GPL-3.0"
-categories = ["Game"]
+categories = ["Arcade"]
 program_type = "processing"
 description = "Classic two-player Pong recreation with AI opponent, adjustable ball speed, paddle size, court color, and score display"
 hardware_compatibility = ["rev_b"]

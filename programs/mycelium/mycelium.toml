@@ -10,7 +10,7 @@ program_version = "0.1.0"
 abi_version = ">=1.0,<2.0"
 author = "Lars Larsen"
 license = "GPL-3.0"
-categories = ["Organic"]
+categories = ["Pattern", "Scene"]
 program_type = "processing"
 description = "Reaction-diffusion video texture synthesizer with organic pattern growth seeded by input video luminance"
 hardware_compatibility = ["rev_b"]

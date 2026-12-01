@@ -10,7 +10,7 @@ program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "Lars Larsen"
 license = "GPL-3.0"
-categories = ["Computer"]
+categories = ["Computer", "Mosaic"]
 program_type = "processing"
 description = "Intellivision STIC retro processor with 16-color palette quantization, Color Stack cycling, and Colored Squares mosaic mode."
 hardware_compatibility = ["rev_b"]

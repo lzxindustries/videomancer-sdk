@@ -194,6 +194,16 @@ def main():
     # Validate
     errors = validate_toml(toml_data, schema)
 
+    # Warn (do not fail) on deprecated category names
+    try:
+        cat_items = schema['properties']['program']['properties']['categories']['items']
+        deprecated = set(cat_items.get('x-deprecated', []))
+    except (KeyError, TypeError, AttributeError):
+        deprecated = set()
+    for cat in (toml_data.get('program', {}) or {}).get('categories', []) or []:
+        if cat in deprecated:
+            print(f"WARNING: category '{cat}' is deprecated; see docs/program-categories.md")
+
     # Deduplicate errors (same location and message)
     unique_errors = []
     seen = set()

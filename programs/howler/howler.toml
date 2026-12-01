@@ -10,7 +10,7 @@ program_version = "1.0.0"
 abi_version = ">=1.0,<2.0"
 author = "Lars Larsen"
 license = "GPL-3.0"
-categories = ["Tube"]
+categories = ["Time", "Warp"]
 program_type = "processing"
 description = "Video feedback loop with zoom, decay, and hue rotation inspired by BBC Radiophonic Workshop howl-round and Doctor Who titles"
 hardware_compatibility = ["rev_b"]
