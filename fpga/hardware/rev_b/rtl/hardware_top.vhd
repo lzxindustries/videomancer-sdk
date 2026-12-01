@@ -100,7 +100,6 @@ begin
       i_spi_sdi               => RP2040_SPI0_SDI,
       i_spi_cs_n              => RP2040_SPI0_CS_N,
       o_mcu_gpout_clk         => s_gpout_drive,
-      i_mcu_ref_clk           => '0',
 
       -- sd/hd sync output
       o_vid_sync_out_p        => VID_SYNC_OUT_P,

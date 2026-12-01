@@ -36,6 +36,8 @@
 --  12. phase_advance_shifts_hsync
 --  13. phase_advance_1080i5994_eq
 --  14. phase_advance_line_wrap_keeps_vsync
+--  15. interlaced_locks_to_vsync_with_field_n_tied_high_1080i60
+--  16. interlaced_field2_vsync_does_not_reseed_1080i60
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -119,10 +121,13 @@ begin
       vsync       => open
     );
 
+  -- Mirrors the HD core_top configuration: locked, phase-advance, and
+  -- interlaced field parity derived from ref_hsync (no field detector).
   dut_phase : entity rtl_lib.video_sync_generator
     generic map (
-      G_LOCK_TO_REF   => true,
-      G_PHASE_ADVANCE => true
+      G_LOCK_TO_REF      => true,
+      G_PHASE_ADVANCE    => true,
+      G_FIELD_FROM_HSYNC => true
     )
     port map (
       clk                => clk,
@@ -447,6 +452,145 @@ begin
         end loop;
         check(v_found_first_edge,
               "vsync must assert under large phase advance (v_eff_lines wrap)");
+
+      -- ====================================================================
+      elsif run("interlaced_locks_to_vsync_with_field_n_tied_high_1080i60") then
+      -- ====================================================================
+      -- HD bitstreams have no field detector and tie ref_field_n high
+      -- (core_top GEN_SYNC_FIELD_DET is SD-only). An interlaced format must
+      -- still re-seed its counters from ref_vsync alone, otherwise Sync Out
+      -- free-runs against the reference on 1080i (plan defect L2).
+      --
+      -- Method: trigger ref_vsync twice from two different counter phases
+      -- and measure the delay from each trigger to the next hsync rising
+      -- edge. A locked generator re-seeds on both triggers, so the two
+      -- delays are identical; a free-running one carries the phase
+      -- difference (911 clocks here) into the second measurement.
+        timing      <= C_1080I60;
+        ref_field_n <= '1';
+        settle_config;
+
+        advance_clks(137);
+        trigger_vsync_fsync;
+        v_hsync_prev       := hsync_phase;
+        v_base_low_clks    := 0;
+        v_found_first_edge := false;
+        for i in 1 to 2 * 2200 loop
+          wait until rising_edge(clk);
+          wait for 1 ns;
+          v_base_low_clks := v_base_low_clks + 1;
+          if hsync_phase = '1' and v_hsync_prev = '0' then
+            v_found_first_edge := true;
+            exit;
+          end if;
+          v_hsync_prev := hsync_phase;
+        end loop;
+        check(v_found_first_edge, "hsync rising edge after first ref_vsync (1080i60)");
+
+        -- Move to a different phase within the line before the second trigger.
+        advance_clks(3 * 2200 + 911);
+        trigger_vsync_fsync;
+        v_hsync_prev       := hsync_phase;
+        v_phase_low_clks   := 0;
+        v_found_first_edge := false;
+        for i in 1 to 2 * 2200 loop
+          wait until rising_edge(clk);
+          wait for 1 ns;
+          v_phase_low_clks := v_phase_low_clks + 1;
+          if hsync_phase = '1' and v_hsync_prev = '0' then
+            v_found_first_edge := true;
+            exit;
+          end if;
+          v_hsync_prev := hsync_phase;
+        end loop;
+        check(v_found_first_edge, "hsync rising edge after second ref_vsync (1080i60)");
+        check_equal(v_phase_low_clks, v_base_low_clks,
+                    "1080i60 re-seeds on ref_vsync with ref_field_n tied high (locked, not free-running)");
+
+      -- ====================================================================
+      elsif run("interlaced_field2_vsync_does_not_reseed_1080i60") then
+      -- ====================================================================
+      -- With G_FIELD_FROM_HSYNC, a V sync that starts half a line after the
+      -- last H sync is field 2 and must NOT re-seed; one that lands on an
+      -- H sync is field 1 and must. Measured as the delay from each trigger
+      -- to the next hsync rising edge on the HD-configured instance.
+        timing      <= C_1080I60;
+        ref_field_n <= '1';
+        settle_config;
+
+        -- Field 1 reference: H sync edge then V sync 10 clocks later.
+        ref_hsync <= '0';
+        wait until rising_edge(clk);
+        ref_hsync <= '1';
+        advance_clks(10);
+        trigger_vsync_fsync;
+        v_hsync_prev       := hsync_phase;
+        v_base_low_clks    := 0;
+        v_found_first_edge := false;
+        for i in 1 to 2 * 2200 loop
+          wait until rising_edge(clk);
+          wait for 1 ns;
+          v_base_low_clks := v_base_low_clks + 1;
+          if hsync_phase = '1' and v_hsync_prev = '0' then
+            v_found_first_edge := true;
+            exit;
+          end if;
+          v_hsync_prev := hsync_phase;
+        end loop;
+        check(v_found_first_edge, "hsync rising edge after field-1 ref_vsync");
+
+        -- Field 2 reference: H sync edge then V sync half a line (1100) later,
+        -- at a counter phase that would give a different delay if it re-seeded
+        -- from a free-running position.
+        advance_clks(2 * 2200 + 613);
+        ref_hsync <= '0';
+        wait until rising_edge(clk);
+        ref_hsync <= '1';
+        advance_clks(1100);
+        trigger_vsync_fsync;
+        v_hsync_prev       := hsync_phase;
+        v_phase_low_clks   := 0;
+        v_found_first_edge := false;
+        for i in 1 to 2 * 2200 loop
+          wait until rising_edge(clk);
+          wait for 1 ns;
+          v_phase_low_clks := v_phase_low_clks + 1;
+          if hsync_phase = '1' and v_hsync_prev = '0' then
+            v_found_first_edge := true;
+            exit;
+          end if;
+          v_hsync_prev := hsync_phase;
+        end loop;
+        check(v_found_first_edge, "hsync rising edge after field-2 ref_vsync");
+        -- Free-running from the field-1 seed: the delay reflects the elapsed
+        -- phase, so it must differ from the field-1 delay (no re-seed).
+        check(v_phase_low_clks /= v_base_low_clks,
+              "field-2 ref_vsync (mid-line) must not re-seed the counters");
+
+        -- Field 1 again: H sync edge then V sync 10 clocks later must re-seed
+        -- and reproduce the field-1 delay exactly.
+        advance_clks(2200 + 297);
+        ref_hsync <= '0';
+        wait until rising_edge(clk);
+        ref_hsync <= '1';
+        advance_clks(10);
+        trigger_vsync_fsync;
+        v_hsync_prev       := hsync_phase;
+        v_phase_low_clks   := 0;
+        v_found_first_edge := false;
+        for i in 1 to 2 * 2200 loop
+          wait until rising_edge(clk);
+          wait for 1 ns;
+          v_phase_low_clks := v_phase_low_clks + 1;
+          if hsync_phase = '1' and v_hsync_prev = '0' then
+            v_found_first_edge := true;
+            exit;
+          end if;
+          v_hsync_prev := hsync_phase;
+        end loop;
+        check(v_found_first_edge, "hsync rising edge after second field-1 ref_vsync");
+        check_equal(v_phase_low_clks, v_base_low_clks,
+                    "field-1 ref_vsync (on H sync) re-seeds to the same phase");
 
       end if;
     end loop;

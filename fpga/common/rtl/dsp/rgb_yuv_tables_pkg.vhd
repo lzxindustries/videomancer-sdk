@@ -772,4 +772,48 @@ package rgb_yuv_tables_pkg is
         "10101110", "10101110", "10101110", "10101110", "10101110", "10101110", "10101110", "10101110", "10101110", "10101110", "10101101", "10101101", "10101101", "10101101", "10101101", "10101101"
     );
 
+    -- Shift-add substitutes for the three smallest CSC BRAMs (SD HDMI fit).
+    function lut_ry_b_calc(b : integer) return integer;
+    function lut_rv_b_calc(b : integer) return integer;
+    function lut_yr_gu_calc(u : integer) return integer;
+
 end package rgb_yuv_tables_pkg;
+
+package body rgb_yuv_tables_pkg is
+
+    function div1024_round(x : integer) return integer is
+    begin
+        if x >= 0 then
+            return (x + 512) / 1024;
+        else
+            return (x - 512) / 1024;
+        end if;
+    end function;
+
+    function lut_ry_b_calc(b : integer) return integer is
+        variable v : integer;
+    begin
+        -- 117 = 64+32+16+4+1
+        v := (b * 64) + (b * 32) + (b * 16) + (b * 4) + b;
+        return div1024_round(v);
+    end function;
+
+    function lut_rv_b_calc(b : integer) return integer is
+        variable v : integer;
+    begin
+        -- -83 = -(64+16+2+1)
+        v := -((b * 64) + (b * 16) + (b * 2) + b);
+        return div1024_round(v);
+    end function;
+
+    function lut_yr_gu_calc(u : integer) return integer is
+        variable d : integer;
+        variable v : integer;
+    begin
+        -- -(U-512)*352/1024; 352 = 256+64+32
+        d := u - 512;
+        v := -((d * 256) + (d * 64) + (d * 32));
+        return div1024_round(v);
+    end function;
+
+end package body rgb_yuv_tables_pkg;

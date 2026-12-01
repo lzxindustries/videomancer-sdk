@@ -62,13 +62,10 @@ package video_stream_pkg is
 
   -- GBR 4:2:2 20-bit (field order parallels YUV: G~Y, C~interleaved B/R).
   -- Pad map: Y bus = G, C bus = B/R (same wire protocol as YUV422).
-  type t_video_stream_gbr422_20b is record
-    g       : std_logic_vector(9 downto 0);
-    c       : std_logic_vector(9 downto 0);
-    avid    : std_logic;
-    hsync_n : std_logic;
-    vsync_n : std_logic;
-    field_n : std_logic;
-  end record;
+  -- The 20-bit bus is one physical format whatever the colourspace: the
+  -- luma-position channel (Y, or G for GBR) on .y and the chroma or B/R pair
+  -- on .c. The GBR name is a subtype so the core and the converters share
+  -- one bus type (2026-09-26, plan Stage 5 item 1).
+  subtype t_video_stream_gbr422_20b is t_video_stream_yuv422_20b;
 
 end package video_stream_pkg;

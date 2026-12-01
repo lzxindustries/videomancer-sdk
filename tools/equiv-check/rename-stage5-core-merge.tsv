@@ -1,0 +1,26 @@
+# Name map for the Stage 5 item 1 proof (the two per-core core_top files merged
+# into fpga/core/rtl/core_top.vhd, 2026-09-26). equiv_make pairs gold and gate
+# registers by hierarchical name, and the merged core places its colourspace-
+# specific instances inside generate blocks the old cores did not have, so the
+# gate names carry extra generate labels. Each line is <gate substring><TAB><gold
+# substring>, applied to every net and cell name of the gate netlist before
+# equiv_make. A map is only a matching hint: a wrong pairing fails the proof, it
+# cannot make one pass.
+.gen_yuv_out.	.
+.gen_gbr_out.	.
+.gen_yuv_in.	.
+.gen_gbr_in.	.
+.gen_yuv.	.
+.gen_gbr.	.
+.gen_gbr_hdmi_phase.	.
+.gen_yuv_program_boundary.	.
+.gen_gbr_program_boundary.	.
+.gen_yuv_external_prog_in.	.gen_external_prog_in.
+.gen_yuv_standalone_prog_in.	.gen_standalone_prog_in.
+.gen_gbr_hdmi_to_program.	.gen_hdmi_to_program.
+.s_program_in_yuv	.s_program_in
+.s_program_in_gbr	.s_program_in
+.s_program_out_yuv	.s_program_out
+.s_program_out_gbr	.s_program_out
+.s_blanking_out_yuv	.s_blanking_out
+.s_blanking_out_gbr	.s_blanking_out

@@ -7,8 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
 - **Program categories** — 18 categories in six families replace the 37 used
   since multi-category support: Utility, Color, Mix, Analog, Glitch, Mosaic,
   Warp, Mirror, Time, Edges, Print, Material, Computer, Camera, Arcade, Scene,
@@ -19,11 +17,438 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (presets, firmware, supported timings and the GBR cores were missing). The
   example programs and template use the new names.
 
+## [1.0.1-rc.1] - 2026-10-17
+
+- **Embedded set** — Teletect Dither, Enhancer, Finisher, Mosaic, PixSort, and
+  RamBend (author Teletect) join the image. Passthru RGB, Colorbars RGB, Pong,
+  Shadebob, Moire, and STIC leave the image and stay at release stage for the
+  official program library. YUV Passthru and YUV
+  Colorbars stay embedded. Embeds are the qualified toolkit bitstreams, signed
+  with the LZX key. The program picker lists the six Teletect embeds under
+  Teletect. Every other official program stays under LZX.
+- **HDMI-in passthru** — ADV7513 runs a second YUV `configure()` after timing
+  and program apply. Returning to HDMI forces a full output reconfigure.
+  `set_dvi_mode` no longer patches AVI infoframes on the DVI-to-HDMI edge.
+- **Standalone YUV colorbars** — `sd_standalone` uses the Style-3 limited 422
+  Cb-first HDMI pack. The Colorbars embed is that rebuilt bitstream.
+- **Program directory** — resident browse slots stay capped at 192 so the UF2
+  links. Full SD libraries still use `.vmindex`.
+
+## [1.0.0] - 2026-10-12
+
+First stable 1.x firmware. Superset of **1.0.0-rc.70** (program-library SD
+mkdir watchdog), **1.0.0-rc.69** (rear-jack modulation contract), and the
+late-RC video IO recovery work through rc.61.
+
+### Highlights
+
+- **27 embedded programs** — Ed25519-signed in the UF2 image.
+- **LZX Connect 1.3.10+** — 1.x→1.x UF2 flash and program-library install
+  with host timeouts matched to firmware watchdog windows.
+- **Official program library 1.0.9** — SD programs at release stage and
+  version ≥ 1.0.0 (eight pre-1.0 official packs held back until they ship at
+  1.0.0).
+- **Program-library upload** — Watchdog widened to 3 s during SD and flash
+  filesystem calls (mkdir, copy, settings export) so Connect no longer sees a
+  broken pipe on slow cards.
+
+### Known limitations
+
+- No **1080p50/60** output (genlock only).
+- **0.1.8 → 1.x** requires manual BOOTSEL UF2 (not Connect).
+- **CVBS→GBR bypass-to-input** remains unsupported.
+- Brief black flash on program load is normal.
+
+## [1.0.0-rc.70] - 2026-10-11
+
+### Fixed
+
+- **SD and flash filesystem calls** — mkdir, remove, rename, read, write, sync,
+  mount, and directory listing widen the watchdog to 3 s for the duration of the
+  call, then restore the normal 500 ms window. Covers official
+  `sd:/programs/lzx/`, community author folders, settings export, and sideload.
+- **Shell uploads** — `fs rm`, `fs rename`, `fs write`, and `program upload` use
+  the same window; sideload writes kick the watchdog per chunk.
+
+### Program libraries
+
+- Official **1.0.8-rc.1** and community **1.0.6-rc.1** unchanged on this RC.
+
+## [1.0.0-rc.69] - 2026-10-10
+
 ### Added
 
 - **`scripts/capture_preset.py`** — Read the loaded program's manual parameter
   values over the USB serial shell and write them into factory preset N, or
   into parameter defaults, in the TOML identified by `program_id`.
+- **Audio/CV input monitor** — The fifth MOTION page shows each rear jack's
+  voltage (`1+0.52V`) and an audio level bar.
+- **Time readouts** — Slew, Release, Decay, Rise, and Fall show `Off`, then
+  `5ms`–`5.00s`; Peak Hold Decay shows `Hold` at maximum.
+
+### Changed
+
+- **Rear-jack modulation (1.0.0 signal contract)** — All input operators read
+  one shared 40 kHz capture per field. CV is bipolar around 0 V: nothing
+  patched adds nothing, so the parameter rests at Manual, and 1 V at Gain
+  100% covers the full range (±25 mV dead zone). Gain is linear to 100%
+  (was up to 4×).
+- **Audio In** — Follows loudness: half the field's peak-to-peak swing minus a
+  20 mV floor, instant attack, Time = Release. 0.5 V peak reaches full range
+  at Gain 100%. Ch1+2 and Ch3+4 average the two levels.
+- **Shared time curve** — Slew, Release, Decay, and Slew Limiter Rise/Fall are
+  Off at fully counter-clockwise, then 5 ms–5 s, and take the same time on
+  per-line and field-rate slots. **Slew Limiter direction is reversed** from
+  rc.68 (counter-clockwise is now instant) and it is a linear 1 V-per-time
+  rate limit.
+- **Per-line operators** — Comparator, Ring Mod, Peak Hold, and Quantizer on
+  P1–P6 and P12 take each scanline from its slice of the previous field (mean,
+  product mean, or max). CV Input and Audio In are field-rate on every slot.
+- **Comparator** — Threshold shown in volts (0.00–1.00 V), 10 mV hysteresis.
+- **Quantizer** — Lowest level is 0 (rests at Manual); 2 levels split at 0.5 V.
+- **Encoder system rows** — "Test Pattern" is now **Enc Test Patt** and only
+  appears in Developer Mode; "Out Level" is now **Enc ED/HD Lvl**.
+
+### Removed
+
+- **Audio Follower** (source 31) — Presets load as Audio In on Ch1+2 with the
+  Follower's Release and Gain.
+- **Live per-line ADC path** — The scanline-interrupt sampler and its video
+  coordinator hooks are gone; all per-line output comes from the field LUT.
+
+## [1.0.0-rc.68] - 2026-10-09
+
+### Added
+
+- **Auto input modes** — Factory defaults for Vid Route Mode and Analog In Mode.
+  Auto route resolves HDMI lock, then real analog lock, then standalone; Auto
+  analog resolves CVBS on SD interlaced with color subcarrier, otherwise YPbPr.
+  Settings annotate `Auto→…`; home label shows the resolved source. Boot defers
+  the first bitstream briefly when route Auto is stored so connected sources
+  pick the correct variant.
+
+## [1.0.0-rc.67] - 2026-10-08
+
+### Fixed
+
+- **Audio In CV follow** — Audio In modulates the assigned parameter once
+  per frame, tracking the selected rear jack through midscale. Knob center
+  and a new Audio In / CV Input assignment select channel 1. A channel
+  already chosen is kept when switching between Channel sources.
+
+## [1.0.0-rc.66] - 2026-10-06
+
+### Fixed
+
+- **Program selection with no video lock** — After the FPGA unloads, the
+  System button, encoder, toggles, and MIDI program change keep working, so
+  the program list opens and a selection reloads. A knob during the loading
+  screen still updates the modulator page and does not move the active slot.
+
+## [1.0.0-rc.65] - 2026-10-05
+
+### Fixed
+
+- **LCD stuck after restart** — With no video lock the FPGA unloads and the
+  modulator page stayed on the parameter painted at the end of the splash.
+  Knob changes now rewrite that page while a program is unloading or
+  reloading.
+
+## [1.0.0-rc.64] - 2026-10-04
+
+### Fixed
+
+- **Panel freeze after boot** — VSYNC shares the FPGA configuration data pin
+  and its interrupt runs on the panel-scan core. Edge detects are masked on
+  that core during bitstream load. A pin edging faster than a video line
+  closes the interrupt and is probed again, so the LCD and knobs keep
+  scanning. A line-interrupt SPI write that does not finish aborts instead
+  of spinning in the handler.
+
+## [1.0.0-rc.63] - 2026-09-28
+
+### Changed
+
+- **Video path** — One mode plan, one program-reload ritual, and one driver
+  path for the ADV7181C, ADV7393, ADV7611, and ADV7513. Embedded programs are
+  rebuilt on the merged core (pack rebuild 6).
+- **SD Sync Out** — Seeded from the reference vertical-sync start. NTSC and
+  PAL seeds are bench-calibrated. The generator blanks the second field's
+  vertical interval on interlaced AVID.
+- **PAL composite** — SFL GenLock stays on for a locked PAL input (colour and
+  hue on a CRT).
+
+### Fixed
+
+- **Analog In Composite ↔ YPbPr (NTSC/PAL)** — Clear SDP state when entering CP
+  (fixes black output after mode switch with CVBS connected); restart STDI after
+  SDP→CP; RESET# when returning CP→SDP (fixes HDMI colorspace invert after mode
+  round-trip); CP SD YPbPr full-range LLC + `cr_cb_swap` aligned with SDP/FPGA
+  (YPbPr In luma from composite-on-Y); CP SD YPbPr forces LLC pad llc2 + active
+  LLC outputs (FPGA 422 bus parity with SDP); second `cp_update` after full AFE/SOG;
+  YPbPr In on Rev B shared CVBS/Y jack auto-selects SDP when composite FSC locks
+  (longer probe + CP→SDP promotion if configure missed FSC), otherwise CP for
+  true YPbPr (ESG3); video_input reports cvbs LLC for that path;
+  fix ~1 Hz CRT blanking: unlock only on UI connector change (not LLC cvbs
+  vs YPbPr menu), sticky SDP on settle reconfigure;
+  Analog In SD YPbPr menu routes decoder as CVBS on Rev B (shared Y jack);
+  force HDMI/encoder refresh on Analog In
+  mode change; emit unlock only when the analog **connector** changes (not on
+  every settle/timing refresh — fixes ~1 Hz CVBS blanking and HDMI dropouts);
+  arm analog unlock settle when changing `analog_video_in_mode`.
+- **Analog In 1080i59.94** — Decoder STDI matches 1080i again; ESG3 YPbPr locks.
+- **Boot** — Both I2C buses are clocked free before the first expander
+  transaction.
+
+### Program libraries
+
+- Official SD library **1.0.8-rc.1** and community library **1.0.6-rc.1** are
+  rebuilt on this core. Install them from Connect with pre-release libraries
+  enabled.
+
+## [1.0.0-rc.62] - 2026-09-21
+
+### Fixed
+
+- **Analog In sync-loss soft-lock** — CVBS/YPbPr cable removal or source
+  resolution change no longer holds ADV7181C in RESET while waiting for
+  re-lock. Signal loss unloads the FPGA but keeps STDI scanning; re-lock
+  triggers a normal CRESET reload. Fixes UI freeze until power cycle
+  (itchaboo rc.61).
+- **Colorbars RGB on Analog In CVBS** — GBR cores that remap SDP to CP now
+  enable CP master-PLL freerun so synthesized bars have AVID without a YPbPr
+  SOG cable. Bypass-to-input on CVBS→GBR remains unsupported.
+
+### Beta / desk
+
+- YPbPr ESG3 picture quality (flickering red) — **resolved** (rc.61 ADV7181C /
+  shared-Y routing; verified on desk HIL per
+  `qa/procedures/video_io/analog_in_ypbpr_esg3.md`).
+
+## [1.0.0-rc.61] - 2026-09-16
+
+### Fixed
+
+- **Analog In RGB 1V + external sync program change** — ADV7393 post-CRESET
+  encoder lifecycle (defer until VSYNC, sync-lock retries, missed-VSYNC
+  force-release) now covers Analog Out RGB / SOG / YYY / YPbPr, not only
+  SD CVBS. Analog/Dual settle always force-rewrites analog+HDMI so clean
+  1V RGB + Sync Out cannot stay on a stale connector after FPGA load.
+  Analog In RGB 1V / YYY 1V / YPbPr 1V (C-sync on Analog Y) use a 1.2 s
+  STDI window and a second SOY recovery pass if still unlocked. Fixes
+  analog-in → RGB-out modular patches that worked until program change
+  and then stayed dead until power cycle.
+
+## [1.0.0-rc.60] - 2026-09-15
+
+### Fixed
+
+- **Analog In PAL HDMI** — Style-3 DE +2 stays NTSC-only. PAL keeps the
+  stock ADI 576i DE table, 0x37 interlace offset, and NTSC vsync invert
+  (detector reports 576i). MCU-only output-sync experiments did not
+  lock sinks. `sd_analog` HDMI H/V now use the genlocked FPGA sync
+  generator on PAL (864/625 + field half-line) instead of decoder
+  HS/VS; NTSC HDMI and PAL CVBS stay on decoder sync. PAL HDMI Y/C is
+  delayed 50 clks (fsync remainder 38 + CEA front porch 12) so the
+  picture is not shifted left versus generator H/V. PAL HDMI H/V are
+  delayed a further 12 clks (NTSC 0x35+2 = +8 px left a residual
+  576i sliver) to drop the left-edge green edge. The 50-clk Y/C
+  align is a BRAM delay (Howler SD cannot pack a 50-stage FF
+  shift). AVI InfoFrame
+  is enabled in HDMI mode. Analog/Dual lock still force-rewrites
+  encoder + HDMI. ADV7393 SFL GenLock stays NTSC-only. FPGA timing
+  writes always re-clock register 8. `video status` dumps
+  ADV7393/ADV7513 including detected VIC (0x3D/0x3E/0x3F).
+
+## [1.0.0-rc.59] - 2026-09-12
+
+### Fixed
+
+- **Analog In program change without cable reseat** — After FPGA load, run an
+  unconditional ADV7181C reconfigure when the 750 ms unlock-blip guard expires
+  (boot-parity second pass no longer gated on STDI lock). If STDI still has not
+  locked, restart CP STDI detection and pulse decoder reset before a third
+  configure. Hold ADV7181C RESET# through FPGA CRESET upload on Analog In /
+  Dual so bitstream glitches cannot corrupt SOG while Y/sync stays connected.
+  Fixes ESG3 YPbPr 720p/1080p and RGB 1V sync-on-Y field reports (rc.55 class).
+
+## [1.0.0-rc.58] - 2026-09-11
+
+### Fixed
+
+- **Delirium / Elastica / Mycelium SD-HDMI FPGA RAM fit** — Line buffers store
+  Y-only (Delirium, Elastica) or packed 8-bit north samples (Mycelium) so all
+  27 vmprogs rebuild for rc.58; prior full release failed at 33/32 iCE40 RAM.
+- **SD Analog In HDMI YCbCr passthrough** — Style-3 Cb-first 422 + full-range
+  YCbCr on sd_analog (ADV7513 CSC off); Cr-first / Table-59 paths caused hue
+  errors. Passthru embed rebuilt for sd_analog bitstream.
+- **SD Analog In HDMI 480i field order** — Style-3 Y/C keep 1-clk sync lead
+  (co-registering H/V broke Cb/Cr). ADV7513 DE `0x37` interlace offset plus
+  vsync invert for sd_analog YCbCr passthrough only; no sync_adjustment_enable.
+- **SD Analog In HDMI left-edge green bar** — ADV7513 DE horizontal start
+  delayed +2 px (`0x35`) for Style-3 passthrough so internal DE aligns with
+  the Cb-first 422 pair grid.
+
+## [1.0.0-rc.57] - 2026-09-08
+
+### Fixed
+
+- **Bitcullis SD-analog FPGA placement** — Vertical decimator line buffer now
+  stores luma only (10-bit); chroma vertical decimation uses hold-on-toggle
+  (block-aligned UV) instead of a second 30-bit line store. Frees iCE40 RAM
+  blocks so all eight bitstreams pack; rc.56 had retained the rc.55 Bitcullis
+  embed when SD-analog nextpnr reported 33/32 RAM.
+
+## [1.0.0-rc.56] - 2026-09-08
+
+### Fixed
+
+- **Analog In NTSC CVBS chroma inversion** — ADV7181C SDP `cr_cb_swap` enabled
+  for NTSC composite (PAL already swapped). Matches CP
+  `invert_cr_cb_interleave` for 480i YPbPr. ADV7393 SFL GenLock re-enabled for
+  locked CVBS paths; clear ADV7181C SFL_INV (reg 0x41 bit 6) for ADV739x
+  encoder telegram — was set to ADV717x polarity and caused ~180° chroma when
+  SFL and cr_cb_swap were both active.
+- **SD NTSC HDMI 480i AVID / DE alignment** — FPGA NTSC active height 486→480
+  (CEA VIC 6) in `video_sync_pkg` and `resolution_pkg`; ADV7513 now applies
+  embedded-sync and sync-adjust timing tables in addition to DE gen.
+- **ADV7513 HDMI hot-plug detect** — Sink connected when HPD asserts; do not
+  require Monitor Sense (often low on HDMI TVs), so output reconfigure runs
+  on plug-in.
+- **ADV7513 DE generator programming order** — Enable DE gen before loading
+  0x35–0x3A; re-apply DE + pixel-rep after embedded-sync tables (fixes zero
+  DE readback / invalid 480i HDMI on SD paths).
+
+## [1.0.0-rc.55] - 2026-09-04
+
+### Fixed
+
+- **Program change during Casting / analog-unlock wait** — `selected_program`
+  and video-routing setting changes now reload the FPGA from
+  `phase_configuring` and `phase_loading_program`, not only
+  `phase_streaming`. A second `program load` within ~1.6 s no longer ACKs
+  the setting while leaving the previous bitstream running. Stale FPGA
+  load events from the superseded name are ignored.
+- **ADV7181C / ADV7393 configure while RESET# held** — `configure()`
+  returns `hardware_held` instead of silent `ok`. `reset()` clears the
+  hold latch. Analog In / Dual / Standalone pulse decoder RESET# after
+  FPGA CRESET before the post-load I2C configure.
+
+## [1.0.0-rc.54] - 2026-09-04
+
+### Fixed
+
+- **Remaining YUV444 embeds pick up the rc.53 SD HDMI pack** — Rebuild
+  Bitcullis, Corollas, Delirium, Elastica, Faultplane, Fauxtress, Glorious,
+  Howler, Isotherm, Kintsugi, Lumarian, Moire, Mycelium, Perlin, Pinwheel,
+  Pong, Sabattier, Scramble, Shadebob, Stic, Stipple, YUV Amplifier, and
+  YUV Phaser so Analog In NTSC/PAL HDMI matches Passthru/Colorbars.
+  Howler and Pinwheel now use `firmware.synth_opts = "-abc2"` (same opt
+  Lumarian already needed). Style-1 limited-range map is a 256-entry ROM
+  instead of multiply+divide so those three still fit the HX4K.
+  GBR embeds unchanged. MCU same as rc.53.
+
+## [1.0.0-rc.53] - 2026-09-03
+
+### Fixed
+
+- **Analog/HDMI/Dual SD YUV HDMI pack (CVBS→HDMI)** — `yuv444_30b` SD analog,
+  HDMI, and dual bitstreams now share the standalone Style-1 8-bit limited
+  Y|U|V HDMI pack (`GEN_SD_HDMI_TX_STYLE1`). Firmware since rc.46 programs
+  ADV7513 Style-1 + Table 59 CSC for all SD/ED YUV; analog/HDMI/dual still
+  drove Style-3 10-bit 422, so CVBS/PAL/NTSC passthru analog out was correct
+  while HDMI was unusable (dddd / giles_genlok). Analog encoder 422 + 27 MHz
+  PLL unchanged. HD generates stay Style-3 422 (720p/1080). Analog/HDMI/Dual
+  480p/576p ride `hd_*` and remain a sibling ED pack gap. `yuv422_20b` SD
+  HDMI pack deferred (no embedded 422-core programs).
+- **Analog In program-change blackout (720p60 HDMI)** — After FPGA load,
+  Analog In / Dual / Standalone run a second `reconfigure_video_input()`
+  (boot parity). HDMI In still skips the post-load ADV7611 touch. Ignore
+  the Analog In unlock blip after that configure so reload does not
+  CRESET-loop. `force_finish_program_reload_analog_output()` also
+  refreshes the decoder. Fixes Aaron Ross field report (Analog In RGB 1V
+  / YPbPr 720p60 → HDMI solid field + black line until power cycle).
+- **Analog In HD chroma invert** — Analog In HD progressive SOG/C-sync
+  sets `cp_invert_cr_cb_interleave` (same invert Dual already uses on
+  EXT HD). Fixes 1V R/B and RCA Pb/Pr on HDMI. Dual, Standalone, HDMI In,
+  and Chromagnon are unchanged (flag off unless Analog In).
+
+## [1.0.0-rc.52] - 2026-08-21
+
+### Fixed
+
+- **Analog In program-change blackout (decoder lifecycle)** — Hold ADV7181C in
+  hardware reset with ADV7393 during FPGA reload; after CRESET unload, release
+  decoder, 10 ms reset pulse, and `reconfigure_video_input()` **before** FPGA
+  load (boot-order parity). Fixes itchaboo field report (Analog In YPbPr 1080p30
+  → HDMI dead until reboot). `configure_video_chain()` skips duplicate input
+  configure when pre-load refresh already ran.
+- **PAL/CVBS program-change (encoder + decoder)** — Layers rc.51 fixes (streaming-
+  entry CVBS fallback, Dual/Analog timing handler parity, output de-dupe) with
+  full ADV7181C reload reset for heavylight and itchaboo class reports.
+- **Multi-modulator FPGA sync** — Flush deferred non-per-line SPI when live CV
+  defer clears; handle `evt_modulator_source_changed` in FPGA and video
+  coordinator (invalidate arbiter cache, release stale per-line claims, sync
+  per-line slots); clear manual latch and force output refresh on source change.
+  Fixes kintsugi class report (P1 audio per-line OK, P12 fader/Free LFO meter
+  moves but video stuck until reboot).
+
+## [1.0.0-rc.51] - 2026-08-20
+
+### Fixed
+
+- **PAL/CVBS program-change blackout (Dual + Analog In)** — If post-upload VSYNC
+  is never consumed before streaming entry, force-release ADV7393 reset and run
+  deferred CVBS configure instead of leaving composite dead until power cycle.
+  Cross-phase `evt_video_timing_resolved` during reload now refreshes decoder
+  input for **Dual In and Analog In**, writes FPGA timing reg 8, and force-
+  reconfigures output when defer is active. Output de-dupe tracks whether the
+  encoder actually ran (`analog_encoder_configured`) so HDMI-only defer passes
+  no longer block the post-VSYNC `analog=1` configure. ADV7393 `sync_locked()`
+  uses HS/VS readback only — field count is still logged from `configure()`
+  but is not a lock gate, because it is still zero in the same call as SDP
+  writes and would reset-retry a healthy encoder. Follow-up to rc.50 for
+  heavylight field report.
+
+## [1.0.0-rc.50] - 2026-08-19
+
+### Fixed
+
+- **PAL/CVBS program-change blackout (lifecycle fix)** — Assert ADV7393 RESET_N and
+  disable ADA4412 LPF at program reload start; defer SD CVBS encoder configure until
+  first post-upload VSYNC (`analog=0` at load, `analog=1` on stable sync); up to
+  three VSYNC-gated retries when sync readback fails. Mirrors boot
+  `initialize_video_ics()` encoder lifecycle. Follow-up to rc.49 for heavylight Dual /
+  Analog RGB 1V field report.
+- **Program-change input parity** — `reconfigure_video_input()` before unload on
+  embedded program selection (matches boot and routing-change paths).
+
+## [1.0.0-rc.49] - 2026-08-19
+
+### Fixed
+
+- **PAL/CVBS program-change blackout (Dual / Analog RGB 1V)** — Cross-phase
+  `evt_vsync_received` now kicks the vsync watchdog and force-reinits ADV7393
+  after upload sync during the Casting hold; vsync watchdog no longer unloads
+  the FPGA mid-load; streaming entry re-inits encoder when sync was already
+  confirmed. Fixes heavylight field report (CVBS dead until power cycle while
+  HDMI path recovered).
+- **ADV7393 hardware reset pulse** — `reset()` holds RESET_N for 10 ms (matches
+  boot `initialize_video_ics()`), not a single MCP23017 I2C edge, so the EAV/SAV
+  sync slicer reliably re-locks after FPGA CRESET.
+
+## [1.0.0-rc.48] - 2026-08-16
+
+### Fixed
+
+- **HD timing / stale bitstream cache** — `build_programs.sh` and the FPGA
+  Makefile force fresh nextpnr when intermediates were deleted but `.bin`
+  remained; pipeline timing parser uses post-route Fmax.
+- **SDK sync-out critical path** — Register sync timing/phase advance at
+  `core_top` and pipeline effective counters in `video_sync_generator` so
+  HD builds meet 74.25 MHz with honest place/route.
+- **Moire HD closure** — Timing-closed moire with 32-entry sine LUT; all HD
+  variants pass at ≥83 MHz (seed 2).
 
 ## [1.0.0-rc.47] - 2026-08-14
 

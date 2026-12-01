@@ -35,8 +35,8 @@ rtl_lib.add_source_files(video_stream_dir / "video_stream_pkg.vhd")
 rtl_lib.add_source_files(video_timing_dir / "video_timing_pkg.vhd")
 rtl_lib.add_source_files(video_sync_dir / "video_sync_pkg.vhd")
 
-# Add core package files (using yuv444_30b as default for testing)
-core_rtl_dir = fpga_dir / "core" / "yuv444_30b" / "rtl"
+# Add the core package (shared by both cores since 2026-09-26)
+core_rtl_dir = fpga_dir / "core" / "rtl"
 rtl_lib.add_source_files(core_rtl_dir / "core_pkg.vhd")
 
 # Add utility modules
@@ -78,7 +78,6 @@ rtl_lib.add_source_files(video_stream_dir / "adv7181c_rgb_ddr_to_gbr444.vhd")
 rtl_lib.add_source_files(video_stream_dir / "video_line_buffer.vhd")
 
 # Add video timing modules
-rtl_lib.add_source_files(video_timing_dir / "resolution_pkg.vhd")
 rtl_lib.add_source_files(video_timing_dir / "video_timing_accumulator.vhd")
 rtl_lib.add_source_files(video_timing_dir / "video_timing_generator.vhd")
 rtl_lib.add_source_files(video_timing_dir / "pixel_counter.vhd")
@@ -111,6 +110,12 @@ for _tb in sorted(test_dir.glob("tb_*.vhd")):
     if _tb.name in _TEST_LIB_EXCLUDES:
         continue
     test_lib.add_source_files(_tb)
+
+# SPI peripheral: Mode 1 (the generic default, the original bench) and Mode 0
+# (CPOL 0, CPHA 0), the mode the core instantiates and the RP2040 host uses.
+tb_spi = test_lib.entity("tb_spi_peripheral")
+tb_spi.add_config("mode1", generics=dict(G_CPHA_INT=1))
+tb_spi.add_config("mode0", generics=dict(G_CPHA_INT=0))
 
 # ============================================================================
 # Generic-parameterized testbenches
@@ -185,33 +190,6 @@ for name, width in [("w4", 4), ("w8", 8), ("w10", 10), ("w12", 12), ("w16", 16)]
 tb_fd_gen = test_lib.entity("tb_freq_doubler_generics")
 for name, width in [("w8", 8), ("w9", 9), ("w10", 10), ("w12", 12)]:
     tb_fd_gen.add_config(name, generics=dict(G_WIDTH=width))
-
-# ============================================================================
-# Resolution package: verify all 15 timing IDs map to correct active
-# pixel dimensions through both unsigned and signed accessors.
-# ============================================================================
-
-tb_res = test_lib.entity("tb_resolution_pkg")
-for name, tid, h_act, v_act, h_cen, v_cen in [
-    ("ntsc",      0,  720,  486, 360, 243),
-    ("1080i50",   1, 1920, 1080, 960, 540),
-    ("1080i5994", 2, 1920, 1080, 960, 540),
-    ("1080p24",   3, 1920, 1080, 960, 540),
-    ("480p",      4,  720,  480, 360, 240),
-    ("720p50",    5, 1280,  720, 640, 360),
-    ("720p5994",  6, 1280,  720, 640, 360),
-    ("1080p30",   7, 1920, 1080, 960, 540),
-    ("pal",       8,  720,  576, 360, 288),
-    ("1080p2398", 9, 1920, 1080, 960, 540),
-    ("1080i60",  10, 1920, 1080, 960, 540),
-    ("1080p25",  11, 1920, 1080, 960, 540),
-    ("576p",     12,  720,  576, 360, 288),
-    ("1080p2997",13, 1920, 1080, 960, 540),
-    ("720p60",   14, 1280,  720, 640, 360),
-]:
-    tb_res.add_config(name, generics=dict(
-        G_TIMING_ID=tid, G_H_ACTIVE=h_act, G_V_ACTIVE=v_act,
-        G_H_CENTER=h_cen, G_V_CENTER=v_cen))
 
 # ============================================================================
 # Video sync generator formats: exercise the sync generator with every

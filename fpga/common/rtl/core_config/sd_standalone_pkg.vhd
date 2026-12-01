@@ -39,5 +39,10 @@ package core_config_pkg is
   constant C_ENABLE_STANDALONE : boolean := true;
   constant C_ENABLE_SD         : boolean := true;
   constant C_ENABLE_HD         : boolean := false;
-  constant C_HD_CLOCK_DIVISOR  : integer := 1;
+  -- Style-3 limited 422 Cb-first + Table 59 CSC (matches sd_dual HDMI pack;
+  -- Style-1 standalone path classified cr_inverted on desk HIL 480p/NTSC).
+  constant C_HDMI_STYLE1_CBCR_SWAP : boolean := true;
+  constant C_HDMI_TX_422_STYLE3 : boolean := true;
+  constant C_HDMI_STYLE3_CB_FIRST : boolean := true;
+  constant C_HDMI_TX_LIMITED : boolean := true;
 end package core_config_pkg;

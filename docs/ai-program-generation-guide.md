@@ -51,7 +51,7 @@ as your context window allows, in priority order:
 
 | File / Directory | Why |
 |------------------|-----|
-| `fpga/core/yuv444_30b/rtl/program_top.vhd` | The entity your architecture must implement |
+| `fpga/core/rtl/program_top.vhd` | The entity your architecture must implement (its stream type comes from `fpga/core/yuv444_30b/rtl/core_select_pkg.vhd`) |
 | `fpga/common/rtl/video_stream/video_stream_pkg.vhd` | `t_video_stream_yuv444_30b` and `t_spi_ram` type definitions |
 | `fpga/common/rtl/video_timing/video_timing_pkg.vhd` | Video timing constants |
 | `docs/toml-config-guide.md` | TOML field reference and constraints |

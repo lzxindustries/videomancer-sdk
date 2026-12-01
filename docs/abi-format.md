@@ -68,11 +68,11 @@ MOSI ────────┤ 0 │A4 │A3 │A2 │A1 │A0 │D9 │D8 │
 | 0x07 | [9:0] | `linear_potentiometer_12` | W | Linear potentiometer 12 value (0-1023) |
 | 0x08 | [3:0] | `video_timing_id` | W | Video timing mode identifier (0-15) |
 | 0x08 | [9:4] | - | Reserved | Reserved for future use |
-| 0x09 | [9:0] | `sync_phase_advance_clks` | W | Core-only: Sync Out horizontal phase advance in `vid_clk` pixels (`processing_delay_clks` + core post-delay). Latched on the same HSYNC edge as `video_timing_id` into a core-only register (not program-visible). |
+| 0x09 | [9:0] | `sync_phase_advance_clks` | W | Sync Out pipeline compensation in `vid_clk` pixels: firmware writes the program's `processing_delay_clks` (0 in dual routing) and the core adds its own post-program delay (`C_CORE_SYNC_POST_DELAY`, 4, in RTL). Despite the name the generator applies it as a **delay** of Sync Out relative to the program input, so the jack coincides with the processed video (since `b544ba2063`, VMT-F004). Latched on the same HSYNC edge as `video_timing_id` into the shadow RAM, so it is program-visible as `registers_in(9)`. |
 | 0x09 | [15:10] | - | Reserved | Reserved (write as 0; SPI frame uses bits 9-0 only) |
-| 0x0A | [6:0] | `h_phase_sync_out` | W | Dual IO only: H Phase Out trim for Sync Out generator (0–127, **64 = 0 px**). Latched on `i_hdmi_rx_clk` HSYNC. Ignored on standalone / HDMI-only configs. |
+| 0x0A | [6:0] | `h_phase_sync_out` | W | H Phase Out trim for the Sync Out generator (0–127, **64 = 0 px**), added to 0x09 and clamped to 0–1023 (`sync_out_phase_advance_clks`). Applied in **every** configuration; latched into the shadow RAM on the program-input HSYNC edge (`vid_clk`). Firmware asserts it (kept value, default 64) on every program load; the OLED setting that changes it exists on dual routing only. |
 | 0x0A | [9:7] | - | Reserved | Reserved (write as 0) |
-| 0x0B | [6:0] | `h_phase_analog_in` | W | Dual IO only: H Phase In trim for EXT analog-in sync path (0–127, **64 = 0 px**). Latched on `i_hdmi_rx_clk` HSYNC together with factory base delay. Ignored when FPGA does not drive decoder sync. |
+| 0x0B | [6:0] | `h_phase_analog_in` | W | Dual IO only: H Phase In trim for the EXT analog-in sync path (0–127, **64 = 0 px**), added to the per-timing base delay (`dual_ext_sync_delay_total`). Latched into the shadow RAM on the program-input HSYNC edge like every register, then handed to the `i_hdmi_rx_clk` domain with a two-flop toggle handshake together with the timing id (R7, 2026-09-26). Only the dual configurations elaborate this path; the others forward HDMI RX sync unchanged. |
 | 0x0B | [9:7] | - | Reserved | Reserved (write as 0) |
 | 0x0C-0x1F | - | - | Reserved | Reserved for future expansion |
 
@@ -89,10 +89,11 @@ MOSI ────────┤ 0 │A4 │A3 │A2 │A1 │A0 │D9 │D8 │
 Potentiometer values are read from ADC inputs and transmitted to the FPGA for real-time video parameter control. The FPGA program is responsible for scaling and mapping these values to meaningful video processing parameters.
 
 **Shadow RAM latch:** The MCU writes the live SPI RAM (`s_spi_ram`); programs read
-the shadow copy (`s_spi_ram_d`, registers 0x00–0x08). On each **HSYNC falling edge**
-of the program video input the core latches 0x00–0x08 into program shadow RAM and
-latches 0x09 into a core-only phase-advance register used by `video_sync_generator`.
-Line-rate snapshot of 0x00–0x07 is required for firmware per-line modulation.
+the shadow copy (`s_spi_ram_d`). On each **HSYNC falling edge** of the program video
+input the core latches registers 0x00–0x0B into the shadow RAM (`GEN_SHADOW_RAM_HSYNC`),
+which is what `program_top` receives as `registers_in`; the core reads 0x08 (timing id),
+0x09 and 0x0A (Sync Out compensation and trim) from the same shadow copy. Line-rate
+snapshot of 0x00–0x07 is required for firmware per-line modulation.
 
 #### Switch Register (0x06)
 
@@ -141,8 +142,9 @@ video format.
 - **HD modes** (74.25 MHz pixel clock): All others (0x1-0x3, 0x5-0x7, 0x9-0xE)
 
 SD modes run at 13.5 MHz or 27 MHz (480p/576p are double-rate SD). HD modes
-run at 74.25 MHz. The FPGA core applies a clock decimation factor for SD
-configs so that programs always see one pixel per clock.
+run at 74.25 MHz. The program clock is the video clock in every configuration
+(13.5 MHz interlaced SD, 27 MHz 480p/576p, 74.25 MHz HD), so programs always see
+one pixel per clock; there is no clock decimation stage.
 
 **VHDL references:**
 - Timing ID constants: `fpga/common/rtl/video_timing/video_timing_pkg.vhd`
@@ -157,11 +159,11 @@ configs so that programs always see one pixel per clock.
 | 0x06 | `toggle_switch_7-11` | Bits [4:0], 0=OFF 1=ON |
 | 0x07 | `linear_potentiometer_12` | 10-bit value (0-1023) |
 | 0x08 | `video_timing_id` | Bits [3:0], timing mode 0-15 |
-| 0x09 | `sync_phase_advance_clks` | Bits [9:0], pipeline phase advance (core-only) |
-| 0x0A | `h_phase_sync_out` | Bits [6:0], dual IO Sync Out trim (64 = center) |
+| 0x09 | `sync_phase_advance_clks` | Bits [9:0], Sync Out pipeline compensation (applied as a delay) |
+| 0x0A | `h_phase_sync_out` | Bits [6:0], Sync Out trim, all configs (64 = center) |
 | 0x0B | `h_phase_analog_in` | Bits [6:0], dual IO EXT analog-in sync trim (64 = center) |
 
-#### H Phase Out / In (0x0A, 0x0B) — dual IO only
+#### H Phase Out / In (0x0A, 0x0B)
 
 On **dual routing** configs (`hd_dual`, `sd_dual`), firmware exposes OLED settings
 **H Phase Out** and **H Phase In** (settings IDs 17 and 18) that map to SPI
@@ -171,30 +173,39 @@ changes; shell `remote write 10|11 <val>` accepts the same range.
 
 | Register | Domain | Effect |
 |----------|--------|--------|
-| 0x0A | Sync Out | Trims HS/VS emitted on the Sync Out jack relative to HDMI RX timebase |
+| 0x0A | Sync Out | Trims HS/VS emitted on the Sync Out jack (added to the 0x09 compensation; every configuration) |
 | 0x0B | Analog in (EXT) | Trims sync fed to ADV7181 when FPGA drives decoder sync |
 
 Register 0x09 (`sync_phase_advance_clks`) remains the **factory pipeline**
-advance for standalone / program-path Sync Out. On dual IO, firmware sets
-0x09 to `processing_delay_clks + core_post_delay` only (raw advance = 0);
-user trim is applied separately via 0x0A and 0x0B.
+compensation for Sync Out, plus the part of the H Phase Out setting above 0x0A's
+range (`split_sync_out_trim`, firmware 1.0.2 and later; the total stays under one line). Firmware sets 0x09 to `processing_delay_clks` in the
+analog, HDMI and standalone routings and to 0 in dual routing; the core adds its
+post-program delay in RTL (`C_CORE_SYNC_POST_DELAY`, not in dual); user trim is
+applied separately via 0x0A (Sync Out, all configurations) and 0x0B (decoder
+EXT sync, dual only).
 
-**Access:** Core-only — not latched into program shadow RAM. Standalone and
-HDMI-only cores ignore 0x0A/0x0B.
+**Access:** 0x0A and 0x0B are latched into the shadow RAM like every other register
+and are visible to programs as `registers_in(10)` and `registers_in(11)`; only the
+core acts on them. The core applies 0x0A in every configuration and 0x0B only where
+it drives the decoder's EXT sync (dual routing).
 
 ### Processing delay metadata (vmprog 1.1)
 
 `processing_delay_clks` in the program config is the **true `program_top` input→output
 latency in `vid_clk` pixels**, including any IO-align register stages at the
-program boundary. Firmware writes SPI register 0x09 as
-`processing_delay_clks + core_post_delay`, clamped to 1023:
-- **yuv444_30b / gbr444_30b:** `core_post_delay` = 4 (blanking 2 + 444→422 sync 2)
-- **yuv422_20b / gbr422_20b:** `core_post_delay` = 0
+program boundary. Firmware writes SPI register 0x09 as `processing_delay_clks`,
+clamped to 1023 (0 in dual routing). The core adds its own post-program delay in
+RTL, `C_CORE_SYNC_POST_DELAY` = 4 (blanking 2 + 444→422 sync 2) in
+`fpga/core/rtl/core_pkg.vhd`, the single copy of that number since 2026-09-26.
+The 4:2:2 cores, which had no post-program delay, were removed the same day.
 
-**Sync Out semantics:** Register 0x09 *advances* Sync Out relative to program
-**input** by that many `vid_clk` pixels so the external jack pre-compensates the
-pipeline and coincides with processed-video H at the encoder / HDMI pins (under
-the calibrated per-format `fsync` seeds). Program video ports (analog H/V, SOG,
+**Sync Out semantics:** Register 0x09 *delays* Sync Out relative to program
+**input** by that many `vid_clk` pixels so the external jack tracks the
+pipeline latency and coincides with processed-video H at the encoder / HDMI pins
+(under the calibrated per-format `fsync` seeds). The register and port keep the
+historical name `phase_advance`; the original implementation advanced the
+waveform, which put jack sync twice the pipeline delay ahead of jack video
+(VMT-F004, fixed in `b544ba2063`). Program video ports (analog H/V, SOG,
 HDMI TX) keep sync on the **same delayed pipeline** as their pixels — they do
 not use the Sync Out generator.
 

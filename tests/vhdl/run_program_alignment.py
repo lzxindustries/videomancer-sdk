@@ -66,7 +66,8 @@ _DIR_DSP     = _SDK_FPGA / "common" / "rtl" / "dsp"
 _DIR_UTILS   = _SDK_FPGA / "common" / "rtl" / "utils"
 _DIR_SERIAL  = _SDK_FPGA / "common" / "rtl" / "serial"
 _DIR_CCFG    = _SDK_FPGA / "common" / "rtl" / "core_config"
-_DIR_CORE    = _SDK_FPGA / "core" / "yuv444_30b" / "rtl"
+_DIR_CORE    = _SDK_FPGA / "core" / "rtl"
+_DIR_CORE_SEL = _SDK_FPGA / "core" / "yuv444_30b" / "rtl"  # core_select_pkg
 
 # GHDL standard flag
 _GHDL_STD = "--std=08"
@@ -143,7 +144,7 @@ def _ordered_sdk_sources(config: str = "sd_analog") -> list[Path]:
       5.  Utilities (sync_slv etc.)
       6.  Serial peripheral
       7.  Video stream entities (converters, blanking — depend on core_pkg)
-      8.  Video timing entities (resolution_pkg, accumulator, generator)
+      8.  Video timing entities (accumulator, generator)
       9.  Remaining video sync entities (field_detector already added in 4b)
      10.  program_top entity declaration
     """
@@ -207,7 +208,8 @@ def _ordered_sdk_sources(config: str = "sd_analog") -> list[Path]:
         if f.name != "video_sync_pkg.vhd" and f not in srcs:
             srcs.append(f)
 
-    # ── 10. program_top entity declaration ────────────────────────────────────
+    # ── 10. core selection package, then the program_top entity declaration ──
+    _add(_DIR_CORE_SEL / "core_select_pkg.vhd")
     _add(_DIR_CORE / "program_top.vhd")
 
     return srcs

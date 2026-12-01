@@ -35,5 +35,8 @@ package core_config_pkg is
   constant C_ENABLE_STANDALONE : boolean := false;
   constant C_ENABLE_SD         : boolean := true;
   constant C_ENABLE_HD         : boolean := false;
-  constant C_HD_CLOCK_DIVISOR  : integer := 1;
+  constant C_HDMI_STYLE1_CBCR_SWAP : boolean := true;
+  constant C_HDMI_TX_422_STYLE3 : boolean := true;
+  constant C_HDMI_STYLE3_CB_FIRST : boolean := true;
+  constant C_HDMI_TX_LIMITED : boolean := true;
 end package core_config_pkg;
