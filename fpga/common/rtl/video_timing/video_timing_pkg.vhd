@@ -33,6 +33,7 @@ package video_timing_pkg is
 
   subtype t_video_timing_id is std_logic_vector(C_VIDEO_TIMING_ID_WIDTH - 1 downto 0);
 
+  -- BEGIN GENERATED video-timings:vhdl_timing_id_constants yaml-sha256:4f5d7862d543
   constant C_NTSC      : t_video_timing_id := "0000"; -- 0
   constant C_PAL       : t_video_timing_id := "1000"; -- 8
   constant C_480P      : t_video_timing_id := "0100"; -- 4
@@ -48,6 +49,7 @@ package video_timing_pkg is
   constant C_1080P25   : t_video_timing_id := "1011"; -- 11
   constant C_1080P24   : t_video_timing_id := "0011"; -- 3
   constant C_1080P2398 : t_video_timing_id := "1001"; -- 9
+  -- END GENERATED video-timings:vhdl_timing_id_constants
 
   type t_video_timing_port is record
     avid          : std_logic;
@@ -76,6 +78,18 @@ package video_timing_pkg is
   constant C_DUAL_EXT_SYNC_DELAY_PAL     : unsigned(6 downto 0) := to_unsigned(56, 7);
   constant C_DUAL_EXT_SYNC_DELAY_HD      : unsigned(6 downto 0) := to_unsigned(17, 7);
 
+  -- Analog In PAL HDMI: pixels stay decoder-timed; H/V come from the
+  -- genlocked sync generator (CEA 576i half-line). Generator snaps on
+  -- field to fsync_clks = clocks_per_line-38, so HS sits 38 clks later
+  -- than a decoder-HS-coincident field edge. CEA 576i AVID is then
+  -- right-aligned by h_front_porch=12. 38+12=50 — picture sits 50 px
+  -- left. Delay Y/C only; keep generator H/V so the sink stays locked.
+  constant C_PAL_HDMI_PIXEL_ALIGN_CLKS : natural := 38 + 12;
+  -- NTSC MCU "DE+2" adds 2 to ADV7513 0x35 (HS-delay[9:2]) = +8 px and
+  -- clears most of the sliver. PAL Analog In still showed a residual
+  -- pair after 8; 12 is the next 422-aligned step.
+  constant C_PAL_HDMI_STYLE3_DE_LEAD_CLKS : natural := 12;
+
   function dual_ext_sync_delay_clks(timing : t_video_timing_id) return unsigned;
 
   -- Menu H Phase In (reg 0x0B): 7-bit value centered at 64 = 0 px offset.
@@ -84,9 +98,12 @@ package video_timing_pkg is
     h_phase  : std_logic_vector(9 downto 0)
   ) return unsigned;
 
-  -- Sync Out phase = pipeline (reg 0x09) + centered H Phase Out (reg 0x0A).
+  -- Sync Out phase = program pipeline (reg 0x09) + the core's own post-program
+  -- delay (blanking + 444-to-422 sync, C_CORE_SYNC_POST_DELAY; 0 in dual) +
+  -- centered H Phase Out (reg 0x0A), clamped to 0..1023.
   function sync_out_phase_advance_clks(
     pipeline_clks : std_logic_vector(9 downto 0);
+    post_clks     : integer;
     h_phase_out   : std_logic_vector(9 downto 0)
   ) return unsigned;
 
@@ -95,6 +112,7 @@ end package;
 package body video_timing_pkg is
 
   function dual_ext_sync_delay_clks(timing : t_video_timing_id) return unsigned is
+  -- BEGIN GENERATED video-timings:vhdl_dual_ext_sync_delay yaml-sha256:4f5d7862d543
   begin
     if timing = C_PAL then
       return C_DUAL_EXT_SYNC_DELAY_PAL;
@@ -105,6 +123,7 @@ package body video_timing_pkg is
     else
       return C_DUAL_EXT_SYNC_DELAY_DEFAULT;
     end if;
+  -- END GENERATED video-timings:vhdl_dual_ext_sync_delay
   end function;
 
   function dual_ext_sync_delay_total(
@@ -131,11 +150,13 @@ package body video_timing_pkg is
 
   function sync_out_phase_advance_clks(
     pipeline_clks : std_logic_vector(9 downto 0);
+    post_clks     : integer;
     h_phase_out   : std_logic_vector(9 downto 0)
   ) return unsigned is
     variable v_pipe : signed(11 downto 0) := signed(resize(unsigned(pipeline_clks), 12));
+    variable v_post : signed(11 downto 0) := to_signed(post_clks, 12);
     variable v_hp   : signed(11 downto 0) := to_signed(to_integer(unsigned(h_phase_out(6 downto 0))) - 64, 12);
-    variable v_sum  : signed(11 downto 0) := v_pipe + v_hp;
+    variable v_sum  : signed(11 downto 0) := v_pipe + v_post + v_hp;
   begin
     if v_sum < 0 then
       return to_unsigned(0, 10);

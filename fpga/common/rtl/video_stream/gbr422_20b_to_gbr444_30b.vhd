@@ -53,7 +53,7 @@ end gbr422_20b_to_gbr444_30b;
 architecture rtl of gbr422_20b_to_gbr444_30b is
 
     -- Constants
-    constant C_BIT_DEPTH : integer := i_data.g'length;
+    constant C_BIT_DEPTH : integer := i_data.y'length;
 
     -- Sync signal delay chain (2 cycles total)
     signal s_hsync_n_d1    : std_logic := '1';
@@ -100,7 +100,7 @@ begin
             s_field_n_d2 <= s_field_n_d1;
 
             -- Data path
-            s_gbr422_y <= i_data.g;
+            s_gbr422_y <= i_data.y;
             s_gbr422_c <= i_data.c;
 
             -- Data delay registers

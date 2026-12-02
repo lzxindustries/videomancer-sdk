@@ -23,10 +23,17 @@ library ieee;
 use ieee.std_logic_1164.all;
 
 entity sd_video_clk_pll_2x is
+  generic(
+    -- Reference clocks the PLL is held in reset for after configuration
+    -- (plan R6, 2026-09-26): the reference must be running and stable
+    -- before the PLL starts. 4096 is about 300 us at 13.5 MHz.
+    G_RESET_HOLD_CLKS : integer := 4096
+  );
   port(
     i_clk       : in  std_logic;  -- Input clock (e.g., 13.5 MHz)
     o_clk       : out std_logic;  -- Output clock (2x input, e.g., 27 MHz)
-    i_resetb    : in  std_logic;  -- Active low reset
+    o_locked    : out std_logic;  -- PLL LOCK (high once the output is stable)
+    i_resetb    : in  std_logic;  -- Active low reset (ANDed with the hold)
     i_bypass    : in  std_logic   -- Bypass mode
   );
 end entity sd_video_clk_pll_2x;
@@ -45,12 +52,33 @@ architecture rtl of sd_video_clk_pll_2x is
       REFERENCECLK : in std_logic;
       PLLOUTCORE : out std_logic;
       PLLOUTGLOBAL : out std_logic;
+      LOCK : out std_logic;
       RESETB : in std_logic;
       BYPASS : in std_logic
     );
   end component SB_PLL40_CORE;
 
+  -- Reset hold: counts reference clocks from configuration (registers
+  -- initialise to zero) and releases the PLL once G_RESET_HOLD_CLKS have
+  -- passed. A reference that is not running keeps the PLL in reset.
+  signal s_hold_count : integer range 0 to G_RESET_HOLD_CLKS := 0;
+  signal s_hold_done  : std_logic := '0';
+  signal s_resetb     : std_logic := '0';
 begin
+
+  p_reset_hold : process (i_clk)
+  begin
+    if rising_edge(i_clk) then
+      if s_hold_count = G_RESET_HOLD_CLKS then
+        s_hold_done <= '1';
+      else
+        s_hold_count <= s_hold_count + 1;
+      end if;
+    end if;
+  end process;
+
+  s_resetb <= i_resetb and s_hold_done;
+
 
   -- PLL Configuration for 2x clock multiplication
   -- Input: 13.5 MHz
@@ -68,7 +96,8 @@ begin
       REFERENCECLK => i_clk,
       PLLOUTCORE   => open,
       PLLOUTGLOBAL => o_clk,
-      RESETB       => i_resetb,
+      LOCK         => o_locked,
+      RESETB       => s_resetb,
       BYPASS       => i_bypass
     );
 

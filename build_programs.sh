@@ -365,8 +365,8 @@ for PROGRAM in $PROGRAMS; do
     # Get core architecture from program TOML
     CORE=$(parse_toml_field "$PROGRAM_TOML" "program.core")
     if [ -z "$CORE" ]; then
-        echo -e "${YELLOW}WARNING: No core specified in ${PROGRAM}.toml, defaulting to yuv444_27b${NC}"
-        CORE="yuv444_27b"
+        echo -e "${YELLOW}WARNING: No core specified in ${PROGRAM}.toml, defaulting to yuv444_30b${NC}"
+        CORE="yuv444_30b"
     fi
 
     # Get optional nextpnr placement seed override (defaults to Makefile's SEED ?= 1).
@@ -436,6 +436,12 @@ for PROGRAM in $PROGRAMS; do
         # Synthesize FPGA bitstreams (8 variants)
         echo -e "${GREEN}Synthesizing FPGA bitstreams for ${HARDWARE}...${NC}"
         cd fpga
+
+        # Force fresh yosys/nextpnr (packaging deletes .json/.asc but kept .bin
+        # previously caused make to skip place/route — stale timing PASS).
+        rm -f "${HW_BUILD_ROOT}/bitstreams/"*.bin \
+              "${HW_BUILD_ROOT}/bitstreams/"*.asc \
+              "${HW_BUILD_ROOT}/bitstreams/"*.json
 
         # Temporary file for capturing make errors
         MAKE_LOG=$(mktemp)
@@ -670,7 +676,7 @@ for PROGRAM in $PROGRAMS; do
         # Copy program_config.bin to hardware-specific build directory
         cp "${BUILD_ROOT}/program_config.bin" "${HW_BUILD_ROOT}/program_config.bin"
 
-        # Clean up intermediate files
+        # Clean up intermediate files (.bin kept for vmprog packaging)
         echo -e "${GREEN}Cleaning intermediate files...${NC}"
         cd "${HW_BUILD_ROOT}/bitstreams"
         rm -f *.asc *.json

@@ -74,7 +74,9 @@ SDK_VHDL_SOURCES: dict[str, list[Path]] = {
 # Core config packages: keyed by (config_name) → Path
 SDK_CORE_CONFIG_DIR: Path = SDK_FPGA / "common/rtl/core_config"
 
-# YUV444 core files (entity declaration + package)
+# Shared core files (core_pkg + program_top entity declaration); each core
+# directory under core/<core>/rtl holds only its core_select_pkg.
+SDK_CORE_RTL_DIR: Path = SDK_FPGA / "core/rtl"
 SDK_CORE_YUV444_DIR: Path = SDK_FPGA / "core/yuv444_30b/rtl"
 
 # ---------------------------------------------------------------------------
@@ -176,11 +178,16 @@ class VideoMode:
     width: int             # native active width
     height: int            # native active height
     is_interlaced: bool
-    is_sd: bool            # True for SD modes (uses sd_* fpga config)
+    is_sd: bool            # True for SD and ED modes (13.5 / 27 MHz pixel clock)
+
+    @property
+    def is_ed(self) -> bool:
+        """480p / 576p: 27 MHz progressive. Input modes load the hd_* bitstream family (OD2)."""
+        return self.is_sd and not self.is_interlaced
 
 
 VIDEO_MODES: dict[str, VideoMode] = {
-    "ntsc":      VideoMode("ntsc",      "NTSC 480i 59.94",   0,  720,  486, True,  True),
+    "ntsc":      VideoMode("ntsc",      "NTSC 480i 59.94",   0,  720,  480, True,  True),
     "1080i50":   VideoMode("1080i50",   "1080i 50 Hz",       1, 1920, 1080, True,  False),
     "1080i5994": VideoMode("1080i5994", "1080i 59.94 Hz",    2, 1920, 1080, True,  False),
     "1080p24":   VideoMode("1080p24",   "1080p 24 Hz",       3, 1920, 1080, False, False),
@@ -253,7 +260,8 @@ def resolve_video_settings(video_mode: str, decimation: int) -> SimVideoSettings
     w = w if w % 2 == 0 else w - 1
     h = h if h % 2 == 0 else h - 1
 
-    fpga_config = "sd_hdmi" if mode.is_sd else "hd_hdmi"
+    # OD2: only interlaced SD uses the sd_* family in HDMI-in; ED runs hd_hdmi like the firmware.
+    fpga_config = "sd_hdmi" if (mode.is_sd and not mode.is_ed) else "hd_hdmi"
     field_height = h // 2 if mode.is_interlaced else h
 
     return SimVideoSettings(

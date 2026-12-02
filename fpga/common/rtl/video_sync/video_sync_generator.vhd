@@ -31,7 +31,14 @@
 --   output tracks the reference.
 --
 --   When G_LOCK_TO_REF is false, counters free-run from clk alone with no
---   external sync resets (testbench / legacy only).
+--   external sync resets (standalone builds and testbenches).
+--
+--   When G_FIELD_FROM_HSYNC is true, interlaced formats seed from the
+--   ref_vsync edge that lands on (or within a quarter line of) a ref_hsync
+--   edge, i.e. field 1 per SMPTE 274M / ITU-R BT.470, instead of from
+--   ref_field_n. HD bitstreams have no field detector and tie ref_field_n
+--   high, which left 1080i free-running against the reference; SD
+--   bitstreams keep the detector path (generic false) unchanged.
 --
 --   When G_PHASE_ADVANCE is true, horizontal compares use v_eff_clks
 --   (counter - phase_advance_clks modulo line length) and line-gated
@@ -63,8 +70,9 @@ use work.video_sync_pkg.all;
 
 entity video_sync_generator is
   generic (
-    G_LOCK_TO_REF    : boolean := true;
-    G_PHASE_ADVANCE  : boolean := false
+    G_LOCK_TO_REF      : boolean := true;
+    G_PHASE_ADVANCE    : boolean := false;
+    G_FIELD_FROM_HSYNC : boolean := false
   );
   port (
     clk                : in std_logic;
@@ -86,6 +94,12 @@ architecture rtl of video_sync_generator is
   signal s_ref_vsync_event          : std_logic := '0';
   signal s_ref_field_n_d            : std_logic := '0';
   signal s_ref_field_event          : std_logic := '0';
+  signal s_ref_hsync_d              : std_logic := '0';
+  signal s_ref_hsync_event          : std_logic := '0';
+  signal s_since_hsync              : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '1');
+  signal s_quarter_line             : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
+  signal s_threeq_line              : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
+  signal s_vsync_field1             : std_logic := '0';
   signal s_ref_fsync                : std_logic := '0';
   signal s_trisync_en               : std_logic := '0';
   signal s_timing                   : t_video_timing_id := (others => '0');
@@ -133,6 +147,10 @@ architecture rtl of video_sync_generator is
   signal s_h_active_start           : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal s_h_active_end             : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal s_v_active_start           : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
+  -- Interlaced only: the second field's vertical blanking in per-frame
+  -- line-counter terms, (s_v_field2_blank_start, s_v_field2_blank_end].
+  signal s_v_field2_blank_start     : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
+  signal s_v_field2_blank_end       : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal s_counter_clks             : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal s_counter_lines            : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal s_trisync_p                : std_logic := '0';
@@ -161,6 +179,9 @@ architecture rtl of video_sync_generator is
   -- from the same stuck signal and producing zero analog output.
   signal s_timing_d                 : t_video_timing_id := (others => '0');
   signal s_timing_change            : std_logic := '0';
+  signal s_phase_advance_r          : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
+  signal s_v_eff_clks_r             : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
+  signal s_v_eff_lines_r            : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
 
 begin
 
@@ -169,6 +190,7 @@ begin
     if rising_edge(clk) then
       s_ref_vsync_d   <= ref_vsync;
       s_ref_field_n_d <= ref_field_n;
+      s_ref_hsync_d   <= ref_hsync;
     end if;
   end process;
 
@@ -178,8 +200,46 @@ begin
   s_ref_vsync_event <= '1' when ref_vsync = '0' and s_ref_vsync_d = '1' else
     '0';
 
-  s_ref_fsync <= s_ref_field_event when s_is_interlaced = '1' else
-    s_ref_vsync_event;
+  s_ref_hsync_event <= '1' when ref_hsync = '0' and s_ref_hsync_d = '1' else
+    '0';
+
+  -- Clocks since the last reference H sync leading edge, saturating.
+  -- Used only when G_FIELD_FROM_HSYNC: field 1 V sync coincides with an
+  -- H sync, field 2 V sync starts half a line later. With no H reference
+  -- at all the counter saturates and every V sync is treated as field 1,
+  -- so the generator still locks (one seed per V sync).
+  since_hsync_counter : process (clk)
+  begin
+    if rising_edge(clk) then
+      if s_ref_hsync_event = '1' then
+        s_since_hsync <= (others => '0');
+      elsif s_since_hsync /= (s_since_hsync'range => '1') then
+        s_since_hsync <= s_since_hsync + to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH);
+      end if;
+    end if;
+  end process;
+
+  -- Registered parity decision: the thresholds depend only on the timing
+  -- config and the flag is one clock stale relative to s_since_hsync,
+  -- which is harmless against a quarter-line window. Keeping this out of
+  -- the combinational path into the counter reset preserves 74.25 MHz
+  -- closure on the HD packs (a combinational version cost ~10 MHz).
+  field_parity_regs : process (clk)
+  begin
+    if rising_edge(clk) then
+      s_quarter_line <= shift_right(s_clocks_per_line, 2);
+      s_threeq_line  <= s_clocks_per_line - shift_right(s_clocks_per_line, 2);
+      if s_since_hsync < s_quarter_line or s_since_hsync > s_threeq_line then
+        s_vsync_field1 <= '1';
+      else
+        s_vsync_field1 <= '0';
+      end if;
+    end if;
+  end process;
+
+  s_ref_fsync <= s_ref_vsync_event when s_is_interlaced = '0' else
+    (s_ref_vsync_event and s_vsync_field1) when G_FIELD_FROM_HSYNC else
+    s_ref_field_event;
 
   timing_config_regs : process (clk)
   begin
@@ -216,14 +276,29 @@ begin
       -- of the field/frame, which blanks a few extra lines of the front
       -- porch (already at blanking level in the source) but never crops
       -- real active video from the top of the picture.
+      -- Interlaced: the line counter runs per frame, so the same threshold
+      -- must also blank the second field's vertical interval, which starts
+      -- half a frame in: lines in (lines_per_frame / 2, lines_per_frame / 2
+      -- + v_active_start] are blanked too (R9, 2026-09-27; before this AVID
+      -- stayed high from the field-2 V sync to the first active line).
       if C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).is_interlaced = '1' then
         s_v_active_start <= shift_right(
+          C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).lines_per_frame
+          - C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).frame_height, 1);
+        s_v_field2_blank_start <= shift_right(
+          C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).lines_per_frame, 1);
+        s_v_field2_blank_end <= shift_right(
+          C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).lines_per_frame, 1)
+          + shift_right(
           C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).lines_per_frame
           - C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).frame_height, 1);
       else
         s_v_active_start <=
           C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).lines_per_frame
           - C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).frame_height;
+        -- Progressive: no second field; an empty range never blanks.
+        s_v_field2_blank_start <= (others => '0');
+        s_v_field2_blank_end   <= (others => '0');
       end if;
       s_fsync_clks               <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).fsync_clks;
       s_fsync_lines              <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).fsync_lines;
@@ -290,9 +365,38 @@ begin
     end if;
   end process;
 
-  sync_gen : process (clk)
+  p_phase_advance_reg : process (clk)
+  begin
+    if rising_edge(clk) then
+      s_phase_advance_r <= phase_advance_clks;
+    end if;
+  end process;
+
+  eff_counters : process (clk)
     variable v_eff_clks  : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0);
     variable v_eff_lines : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0);
+  begin
+    if rising_edge(clk) then
+      v_eff_clks  := s_counter_clks;
+      v_eff_lines := s_counter_lines;
+      if G_PHASE_ADVANCE then
+        if s_counter_clks <= s_phase_advance_r then
+          v_eff_clks := s_counter_clks + s_clocks_per_line - s_phase_advance_r;
+          if s_counter_lines = to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH) then
+            v_eff_lines := s_lines_per_frame;
+          else
+            v_eff_lines := s_counter_lines - to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH);
+          end if;
+        else
+          v_eff_clks := s_counter_clks - s_phase_advance_r;
+        end if;
+      end if;
+      s_v_eff_clks_r  <= v_eff_clks;
+      s_v_eff_lines_r <= v_eff_lines;
+    end if;
+  end process;
+
+  sync_gen : process (clk)
   begin
     if rising_edge(clk) then
       s_timing_d <= s_timing;
@@ -300,32 +404,6 @@ begin
         s_timing_change <= '1';
       else
         s_timing_change <= '0';
-      end if;
-
-      v_eff_clks  := s_counter_clks;
-      v_eff_lines := s_counter_lines;
-      if G_PHASE_ADVANCE then
-        -- Positive register values DELAY the jack waveform by that many
-        -- clocks so Sync Out tracks the processed video, which emerges
-        -- prog_delay + core_post clocks after the program input this
-        -- generator locks to. (The register was historically applied as
-        -- an ADVANCE — subtracted here as an effective-counter offset —
-        -- which moved the jack waveform AWAY from the delayed output:
-        -- jack sync led jack video by 2x the pipeline delay, found by
-        -- the vmtest processing-delay validation, VMT-F004.)
-        if s_counter_clks <= phase_advance_clks then
-          v_eff_clks := s_counter_clks + s_clocks_per_line - phase_advance_clks;
-          -- Horizontal borrow retreats the *effective* line so eq/vsync
-          -- line gates stay coupled to v_eff_clks (mirror of the
-          -- Fix C / rc.37 wrap).
-          if s_counter_lines = to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH) then
-            v_eff_lines := s_lines_per_frame;
-          else
-            v_eff_lines := s_counter_lines - to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH);
-          end if;
-        else
-          v_eff_clks := s_counter_clks - phase_advance_clks;
-        end if;
       end if;
 
       -- On any timing-id change, force all derived sync-pulse signals
@@ -340,71 +418,66 @@ begin
         s_csync_serration <= '0';
         s_vsync           <= '0';
       else
-        if v_eff_clks = s_hsync_clks_0 then
+        if s_v_eff_clks_r = s_hsync_clks_0 then
           s_hsync    <= '0';
           s_hsync_2x <= '0';
-        elsif v_eff_clks = s_hsync_clks_1 then
+        elsif s_v_eff_clks_r = s_hsync_clks_1 then
           s_hsync    <= '1';
           s_hsync_2x <= '1';
         end if;
 
-        if v_eff_clks = s_csync_clks_0 then
+        if s_v_eff_clks_r = s_csync_clks_0 then
           s_csync <= '0';
-        elsif v_eff_clks = s_csync_clks_1 then
+        elsif s_v_eff_clks_r = s_csync_clks_1 then
           s_csync <= '1';
         end if;
 
-        if v_eff_clks = s_hsync_clks_b_0 then
+        if s_v_eff_clks_r = s_hsync_clks_b_0 then
           s_hsync_2x <= '0';
-        elsif v_eff_clks = s_hsync_clks_b_1 then
+        elsif s_v_eff_clks_r = s_hsync_clks_b_1 then
           s_hsync_2x <= '1';
         end if;
 
-        if v_eff_clks = s_csync_2x_a_clks_0 or v_eff_clks = s_csync_2x_b_clks_0 then
+        if s_v_eff_clks_r = s_csync_2x_a_clks_0 or s_v_eff_clks_r = s_csync_2x_b_clks_0 then
           s_csync_2x <= '0';
-        elsif v_eff_clks = s_csync_2x_a_clks_1 or v_eff_clks = s_csync_2x_b_clks_1 then
+        elsif s_v_eff_clks_r = s_csync_2x_a_clks_1 or s_v_eff_clks_r = s_csync_2x_b_clks_1 then
           s_csync_2x <= '1';
         end if;
 
-        if (v_eff_lines = s_eq_pulses_a_lines_0 and v_eff_clks = s_eq_pulses_a_clks_0) or
-           (v_eff_lines = s_eq_pulses_b_lines_0 and v_eff_clks = s_eq_pulses_b_clks_0) then
+        if (s_v_eff_lines_r = s_eq_pulses_a_lines_0 and s_v_eff_clks_r = s_eq_pulses_a_clks_0) or
+           (s_v_eff_lines_r = s_eq_pulses_b_lines_0 and s_v_eff_clks_r = s_eq_pulses_b_clks_0) then
           s_eq_pulses <= '0';
-        elsif (v_eff_lines = s_eq_pulses_a_lines_1 and v_eff_clks = s_eq_pulses_a_clks_1) or
-              (v_eff_lines = s_eq_pulses_b_lines_1 and v_eff_clks = s_eq_pulses_b_clks_1) then
+        elsif (s_v_eff_lines_r = s_eq_pulses_a_lines_1 and s_v_eff_clks_r = s_eq_pulses_a_clks_1) or
+              (s_v_eff_lines_r = s_eq_pulses_b_lines_1 and s_v_eff_clks_r = s_eq_pulses_b_clks_1) then
           s_eq_pulses <= '1';
         end if;
 
-        if v_eff_clks = s_csync_serration_a_clks_0 or v_eff_clks = s_csync_serration_b_clks_0 or
-           v_eff_clks = s_csync_serration_c_clks_0 or v_eff_clks = s_csync_serration_d_clks_0 then
+        if s_v_eff_clks_r = s_csync_serration_a_clks_0 or s_v_eff_clks_r = s_csync_serration_b_clks_0 or
+           s_v_eff_clks_r = s_csync_serration_c_clks_0 or s_v_eff_clks_r = s_csync_serration_d_clks_0 then
           s_csync_serration <= '0';
-        elsif v_eff_clks = s_csync_serration_a_clks_1 or v_eff_clks = s_csync_serration_b_clks_1 or
-              v_eff_clks = s_csync_serration_c_clks_1 or v_eff_clks = s_csync_serration_d_clks_1 then
+        elsif s_v_eff_clks_r = s_csync_serration_a_clks_1 or s_v_eff_clks_r = s_csync_serration_b_clks_1 or
+              s_v_eff_clks_r = s_csync_serration_c_clks_1 or s_v_eff_clks_r = s_csync_serration_d_clks_1 then
           s_csync_serration <= '1';
         end if;
 
-        if (v_eff_lines = s_vsync_a_lines_0 and v_eff_clks = s_vsync_a_clks_0) or
-           (v_eff_lines = s_vsync_b_lines_0 and v_eff_clks = s_vsync_b_clks_0) then
+        if (s_v_eff_lines_r = s_vsync_a_lines_0 and s_v_eff_clks_r = s_vsync_a_clks_0) or
+           (s_v_eff_lines_r = s_vsync_b_lines_0 and s_v_eff_clks_r = s_vsync_b_clks_0) then
           s_vsync <= '0';
-        elsif (v_eff_lines = s_vsync_a_lines_1 and v_eff_clks = s_vsync_a_clks_1) or
-              (v_eff_lines = s_vsync_b_lines_1 and v_eff_clks = s_vsync_b_clks_1) then
+        elsif (s_v_eff_lines_r = s_vsync_a_lines_1 and s_v_eff_clks_r = s_vsync_a_clks_1) or
+              (s_v_eff_lines_r = s_vsync_b_lines_1 and s_v_eff_clks_r = s_vsync_b_clks_1) then
           s_vsync <= '1';
         end if;
       end if;
 
       -- AVID (active video) gate.
-      -- Horizontal: high when pixel counter is inside the active
-      -- window [h_active_start+1 .. h_active_end].  Bounded on both
-      -- ends so AVID width equals frame_width regardless of the
-      -- per-format front porch.
-      -- Vertical: high after V back porch (per-standard, accounts for
-      -- interlaced fields). Uses v_eff_lines under phase advance.
-      if v_eff_clks > s_h_active_start and v_eff_clks <= s_h_active_end then
+      if s_v_eff_clks_r > s_h_active_start and s_v_eff_clks_r <= s_h_active_end then
         s_avid_h <= '1';
       else
         s_avid_h <= '0';
       end if;
 
-      if v_eff_lines > s_v_active_start then
+      if s_v_eff_lines_r > s_v_active_start and not
+         (s_v_eff_lines_r > s_v_field2_blank_start and s_v_eff_lines_r <= s_v_field2_blank_end) then
         s_avid_v <= '1';
       else
         s_avid_v <= '0';

@@ -26,6 +26,7 @@ from .config import (
     SDK_FPGA,
     SDK_VHDL_SOURCES,
     SDK_CORE_CONFIG_DIR,
+    SDK_CORE_RTL_DIR,
     SDK_CORE_YUV444_DIR,
     FPGA_CORES,
 )
@@ -202,9 +203,9 @@ def _ordered_sdk_sources(config: str, core: str) -> list[Path]:
         raise FileNotFoundError(f"Config package not found: {config_pkg}")
     sources.append(config_pkg)
 
-    # 3. Core package (depends on video_timing_pkg + video_sync_pkg)
+    # 3. Core package (shared; depends on video_timing_pkg + video_sync_pkg)
     core_dir = SDK_FPGA / "core" / core / "rtl"
-    _append_if_exists(sources, core_dir / "core_pkg.vhd")
+    _append_if_exists(sources, SDK_CORE_RTL_DIR / "core_pkg.vhd")
 
     # 4. DSP entities — must come before video timing entities.
     #    multiplier.vhd must be first: diff_multiplier_s and proc_amp both
@@ -240,8 +241,10 @@ def _ordered_sdk_sources(config: str, core: str) -> list[Path]:
         if f.name != "video_sync_pkg.vhd" and f not in sources:
             sources.append(f)
 
-    # 9. program_top.vhd entity declaration (depends on core_pkg)
-    _append_if_exists(sources, core_dir / "program_top.vhd")
+    # 9. The selected core's selection package (t_program_stream), then the
+    #    shared program_top.vhd entity declaration.
+    _append_if_exists(sources, core_dir / "core_select_pkg.vhd")
+    _append_if_exists(sources, SDK_CORE_RTL_DIR / "program_top.vhd")
     # core_top.vhd is not needed for simulation (synthesis only)
 
     return sources

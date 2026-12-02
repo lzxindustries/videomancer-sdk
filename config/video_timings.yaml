@@ -1,0 +1,1268 @@
+schema: 1
+title: Videomancer video timing contract
+description: 'Single source for every cross-layer video timing fact. Generated copies: video_timing.hpp, video_timing_id.hpp,
+  videomancer_abi.hpp, video_timing_pkg.vhd, video_sync_pkg.vhd, resolution_pkg.vhd, adv7513.cpp, vmtest/timings.py. Regenerate
+  with tools/gen-video-timings/gen_video_timings.py; the contract audit diffs them.'
+decisions:
+- 'OD1 2026-09-24: NTSC active height is 480 (was 486 in the ABI header and the harness table).'
+- 'OD2 2026-09-24: 480p/576p are class ed; input modes use the hd bitstream family, standalone uses sd.'
+notes:
+- sync_gen carries the FPGA sync generator's own pulse positions (counter values; `_1` sets high, `_0` sets low; csync/serration/eq
+  are active-low sense). They are the generator's definition, not the CEA raster.
+- adv7513 carries the HDMI transmitter DE/sync generator scalars; register bytes are derived from them.
+- raster.hs_width is the CEA/SMPTE sync width used by the harness; the FPGA generator uses sync_gen.hsync_clks_0 - 1.
+sync_accumulator_width: 16
+groups:
+- key: sd_interlaced
+  comment: SD Interlaced (13.5 MHz pixel clock)
+- key: ed_progressive
+  comment: ED Progressive (27 MHz pixel clock — 2x SD)
+- key: hd_720p
+  comment: HD 720p (74.25 MHz pixel clock)
+- key: hd_1080i
+  comment: HD 1080i Interlaced (74.25 MHz pixel clock)
+- key: hd_1080p
+  comment: HD 1080p Progressive (74.25 MHz pixel clock)
+timings:
+- id: 0
+  name: 480i59.94
+  shell_name: NTSC
+  cpp_enum: _ntsc
+  abi_enum: ntsc
+  abi_string: ntsc
+  vhdl: C_NTSC
+  group: sd_interlaced
+  doc: 480i59.94 (NTSC)
+  abi_comment: 480i59.94 NTSC
+  abi_table_desc: 480i 59.94 Hz
+  class: sd
+  interlaced: true
+  drop_frame: false
+  top_field_first: false
+  pixel_clock:
+    num: 13500000
+    den: 1
+  raster:
+    h_total: 858
+    v_total: 525
+    h_active: 720
+    v_active: 480
+    h_front: 19
+    hs_width: 63
+    v_front: 6
+    vs_lines: 6
+  field:
+    rate_x100: 5994
+    height: 243
+  fsm_frame_rate: 30
+  dual_ext_sync_delay: default
+  sync_gen:
+    # R8 recalibration 2026-09-28 (see the PAL entry): with the old seed and the
+    # VS-start event, Sync Out V came 556 us after the input V and H 16.4 us
+    # before the input H; the pipeline puts both 20 us after the input, so the
+    # seed advances 8 lines and 367 clocks (858 clocks per NTSC line):
+    # 820+367 = 1187 -> 329 with a carry, 3+8+1 -> 12.
+    fsync_clks: 329
+    fsync_lines: 12
+    hsync_clks_0: 64
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 1
+    csync_clks_1: 64
+    csync_2x_a_clks_1: 32
+    csync_2x_a_clks_0: 1
+    csync_2x_b_clks_1: 461
+    csync_2x_b_clks_0: 430
+    eq_pulses_a_clks_1: 1
+    eq_pulses_a_lines_1: 1
+    eq_pulses_a_clks_0: 1
+    eq_pulses_a_lines_0: 10
+    eq_pulses_b_clks_1: 430
+    eq_pulses_b_lines_1: 263
+    eq_pulses_b_clks_0: 430
+    eq_pulses_b_lines_0: 272
+    csync_serration_a_clks_1: 367
+    csync_serration_a_clks_0: 1
+    csync_serration_b_clks_1: 796
+    csync_serration_b_clks_0: 430
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 4
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 7
+    vsync_b_clks_1: 430
+    vsync_b_lines_1: 266
+    vsync_b_clks_0: 430
+    vsync_b_lines_0: 269
+    trisync_en: 0
+  adv7513:
+    hsync_placement: 19
+    hsync_duration: 62
+    vsync_placement: 4
+    vsync_duration: 3
+    hsync_polarity: false
+    vsync_polarity: false
+    hsync_delay: 118
+    vsync_delay: 18
+    interlace_offset: 1
+    width: 720
+    height: 240
+- id: 8
+  name: 576i50
+  shell_name: PAL
+  cpp_enum: _pal
+  abi_enum: pal
+  abi_string: pal
+  vhdl: C_PAL
+  group: sd_interlaced
+  doc: 576i50 (PAL)
+  abi_comment: 576i50 PAL
+  abi_table_desc: 576i 50 Hz
+  class: sd
+  interlaced: true
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 13500000
+    den: 1
+  raster:
+    h_total: 864
+    v_total: 625
+    h_active: 720
+    v_active: 576
+    h_front: 12
+    hs_width: 63
+    v_front: 5
+    vs_lines: 5
+  field:
+    rate_x100: 5000
+    height: 288
+  fsm_frame_rate: 25
+  dual_ext_sync_delay: pal
+  sync_gen:
+    # R8 recalibration 2026-09-28: the SD generator seeds on the field-1 VS START
+    # (G_FIELD_FROM_HSYNC), not on the VS END from video_field_detector. Units:
+    # the SD generator clock is the 13.5 MHz LLC, 864 clocks per PAL line.
+    # Bench (ESG3 PAL composite through a T on the scope), old seed 826/625 with
+    # the new event: Sync Out V 1585 us after the input V, H 17 us before the
+    # input H; a first correction to 25/1 gave V +45 us, H -19.8 us; the pipeline
+    # puts both 20 us after the input, so the seed advances 330 clocks more.
+    fsync_clks: 331
+    fsync_lines: 25
+    hsync_clks_0: 64
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 1
+    csync_clks_1: 64
+    csync_2x_a_clks_1: 32
+    csync_2x_a_clks_0: 1
+    csync_2x_b_clks_1: 464
+    csync_2x_b_clks_0: 433
+    eq_pulses_a_clks_1: 433
+    eq_pulses_a_lines_1: 623
+    eq_pulses_a_clks_0: 1
+    eq_pulses_a_lines_0: 6
+    eq_pulses_b_clks_1: 1
+    eq_pulses_b_lines_1: 311
+    eq_pulses_b_clks_0: 433
+    eq_pulses_b_lines_0: 318
+    csync_serration_a_clks_1: 370
+    csync_serration_a_clks_0: 1
+    csync_serration_b_clks_1: 802
+    csync_serration_b_clks_0: 433
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 433
+    vsync_a_lines_0: 3
+    vsync_b_clks_1: 433
+    vsync_b_lines_1: 313
+    vsync_b_clks_0: 1
+    vsync_b_lines_0: 316
+    trisync_en: 0
+  adv7513:
+    hsync_placement: 12
+    hsync_duration: 63
+    vsync_placement: 2
+    vsync_duration: 3
+    hsync_polarity: false
+    vsync_polarity: false
+    hsync_delay: 131
+    vsync_delay: 22
+    interlace_offset: 1
+    width: 720
+    height: 288
+- id: 4
+  name: 480p59.94
+  shell_name: 480p
+  cpp_enum: _480p
+  abi_enum: _480p
+  abi_string: 480p
+  vhdl: C_480P
+  group: ed_progressive
+  doc: 480p59.94
+  abi_comment: 480p 59.94 Hz
+  abi_table_desc: 480p 59.94 Hz
+  class: ed
+  interlaced: false
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 27000000
+    den: 1
+  raster:
+    h_total: 858
+    v_total: 525
+    h_active: 720
+    v_active: 480
+    h_front: 16
+    hs_width: 62
+    v_front: 9
+    vs_lines: 6
+  field:
+    rate_x100: 5994
+    height: 480
+  fsm_frame_rate: 30
+  dual_ext_sync_delay: default
+  sync_gen:
+    fsync_clks: 1
+    fsync_lines: 13
+    hsync_clks_0: 64
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 1
+    csync_clks_1: 64
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 796
+    csync_serration_a_clks_0: 1
+    csync_serration_b_clks_1: 0
+    csync_serration_b_clks_0: 0
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 7
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 13
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 0
+  adv7513:
+    hsync_placement: 16
+    hsync_duration: 62
+    vsync_placement: 9
+    vsync_duration: 6
+    hsync_polarity: false
+    vsync_polarity: false
+    hsync_delay: 121
+    vsync_delay: 36
+    interlace_offset: 0
+    width: 720
+    height: 480
+- id: 12
+  name: 576p50
+  shell_name: 576p
+  cpp_enum: _576p
+  abi_enum: _576p
+  abi_string: 576p
+  vhdl: C_576P
+  group: ed_progressive
+  doc: 576p50
+  abi_comment: 576p 50 Hz
+  abi_table_desc: 576p 50 Hz
+  class: ed
+  interlaced: false
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 27000000
+    den: 1
+  raster:
+    h_total: 864
+    v_total: 625
+    h_active: 720
+    v_active: 576
+    h_front: 12
+    hs_width: 64
+    v_front: 5
+    vs_lines: 5
+  field:
+    rate_x100: 5000
+    height: 576
+  fsm_frame_rate: 25
+  dual_ext_sync_delay: default
+  sync_gen:
+    fsync_clks: 1
+    fsync_lines: 11
+    hsync_clks_0: 64
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 1
+    csync_clks_1: 64
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 802
+    csync_serration_a_clks_0: 1
+    csync_serration_b_clks_1: 0
+    csync_serration_b_clks_0: 0
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 6
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 11
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 0
+  adv7513:
+    hsync_placement: 12
+    hsync_duration: 64
+    vsync_placement: 5
+    vsync_duration: 5
+    hsync_polarity: false
+    vsync_polarity: false
+    hsync_delay: 131
+    vsync_delay: 44
+    interlace_offset: 0
+    width: 720
+    height: 576
+- id: 14
+  name: 720p60
+  shell_name: 720p60
+  cpp_enum: _720p60
+  abi_enum: _720p60
+  abi_string: 720p60
+  vhdl: C_720P60
+  group: hd_720p
+  doc: 720p60
+  abi_comment: 720p 60 Hz
+  abi_table_desc: 720p 60 Hz
+  class: hd
+  interlaced: false
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 74250000
+    den: 1
+  raster:
+    h_total: 1650
+    v_total: 750
+    h_active: 1280
+    v_active: 720
+    h_front: 110
+    hs_width: 40
+    v_front: 5
+    vs_lines: 5
+  field:
+    rate_x100: 6000
+    height: 720
+  fsm_frame_rate: 60
+  dual_ext_sync_delay: hd
+  sync_gen:
+    fsync_clks: 1607
+    fsync_lines: 4
+    hsync_clks_0: 41
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 1611
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 261
+    csync_serration_b_clks_1: 1541
+    csync_serration_b_clks_0: 1611
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 1
+  adv7513:
+    hsync_placement: 110
+    hsync_duration: 40
+    vsync_placement: 5
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 259
+    vsync_delay: 25
+    interlace_offset: 0
+    width: 1280
+    height: 720
+- id: 6
+  name: 720p59.94
+  shell_name: 720p5994
+  cpp_enum: _720p5994
+  abi_enum: _720p5994
+  abi_string: 720p5994
+  vhdl: C_720P5994
+  group: hd_720p
+  doc: 720p59.94 (drop-frame)
+  abi_comment: 720p 59.94 Hz
+  abi_table_desc: 720p 59.94 Hz
+  class: hd
+  interlaced: false
+  drop_frame: true
+  top_field_first: true
+  pixel_clock:
+    num: 74250000000
+    den: 1001
+  raster:
+    h_total: 1650
+    v_total: 750
+    h_active: 1280
+    v_active: 720
+    h_front: 110
+    hs_width: 40
+    v_front: 5
+    vs_lines: 5
+  field:
+    rate_x100: 5994
+    height: 720
+  fsm_frame_rate: 60
+  dual_ext_sync_delay: hd
+  sync_gen:
+    fsync_clks: 1607
+    fsync_lines: 4
+    hsync_clks_0: 41
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 1611
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 261
+    csync_serration_b_clks_1: 1541
+    csync_serration_b_clks_0: 1611
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 1
+  adv7513:
+    hsync_placement: 110
+    hsync_duration: 40
+    vsync_placement: 5
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 259
+    vsync_delay: 25
+    interlace_offset: 0
+    width: 1280
+    height: 720
+- id: 5
+  name: 720p50
+  shell_name: 720p50
+  cpp_enum: _720p50
+  abi_enum: _720p50
+  abi_string: 720p50
+  vhdl: C_720P50
+  group: hd_720p
+  doc: 720p50
+  abi_comment: 720p 50 Hz
+  abi_table_desc: 720p 50 Hz
+  class: hd
+  interlaced: false
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 74250000
+    den: 1
+  raster:
+    h_total: 1980
+    v_total: 750
+    h_active: 1280
+    v_active: 720
+    h_front: 440
+    hs_width: 40
+    v_front: 5
+    vs_lines: 5
+  field:
+    rate_x100: 5000
+    height: 720
+  fsm_frame_rate: 50
+  dual_ext_sync_delay: hd
+  sync_gen:
+    fsync_clks: 1937
+    fsync_lines: 4
+    hsync_clks_0: 41
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 1941
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 261
+    csync_serration_b_clks_1: 1543
+    csync_serration_b_clks_0: 1941
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 1
+  adv7513:
+    hsync_placement: 440
+    hsync_duration: 40
+    vsync_placement: 5
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 259
+    vsync_delay: 25
+    interlace_offset: 0
+    width: 1280
+    height: 720
+- id: 10
+  name: 1080i60
+  shell_name: 1080i60
+  cpp_enum: _1080i60
+  abi_enum: _1080i60
+  abi_string: 1080i60
+  vhdl: C_1080I60
+  group: hd_1080i
+  doc: 1080i60
+  abi_comment: 1080i 60 Hz
+  abi_table_desc: 1080i 60 Hz
+  class: hd
+  interlaced: true
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 74250000
+    den: 1
+  raster:
+    h_total: 2200
+    v_total: 1125
+    h_active: 1920
+    v_active: 1080
+    h_front: 88
+    hs_width: 44
+    v_front: 4
+    vs_lines: 10
+  field:
+    rate_x100: 6000
+    height: 540
+  fsm_frame_rate: 30
+  dual_ext_sync_delay: default
+  sync_gen:
+    fsync_clks: 2158
+    fsync_lines: 1125
+    hsync_clks_0: 45
+    hsync_clks_1: 1
+    hsync_clks_b_0: 1145
+    hsync_clks_b_1: 1101
+    csync_clks_0: 2157
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 1
+    csync_2x_a_clks_0: 1057
+    csync_2x_b_clks_1: 1101
+    csync_2x_b_clks_0: 2157
+    eq_pulses_a_clks_1: 1
+    eq_pulses_a_lines_1: 1
+    eq_pulses_a_clks_0: 1
+    eq_pulses_a_lines_0: 7
+    eq_pulses_b_clks_1: 1
+    eq_pulses_b_lines_1: 563
+    eq_pulses_b_clks_0: 1
+    eq_pulses_b_lines_0: 569
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 133
+    csync_serration_b_clks_1: 1013
+    csync_serration_b_clks_0: 1057
+    csync_serration_c_clks_1: 1101
+    csync_serration_c_clks_0: 1233
+    csync_serration_d_clks_1: 2113
+    csync_serration_d_clks_0: 2157
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 1101
+    vsync_b_lines_1: 563
+    vsync_b_clks_0: 1101
+    vsync_b_lines_0: 568
+    trisync_en: 1
+  adv7513:
+    hsync_placement: 88
+    hsync_duration: 44
+    vsync_placement: 2
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 191
+    vsync_delay: 20
+    interlace_offset: 0
+    width: 1920
+    height: 540
+- id: 2
+  name: 1080i59.94
+  shell_name: 1080i5994
+  cpp_enum: _1080i5994
+  abi_enum: _1080i5994
+  abi_string: 1080i5994
+  vhdl: C_1080I5994
+  group: hd_1080i
+  doc: 1080i59.94 (drop-frame)
+  abi_comment: 1080i 59.94 Hz
+  abi_table_desc: 1080i 59.94 Hz
+  class: hd
+  interlaced: true
+  drop_frame: true
+  top_field_first: true
+  pixel_clock:
+    num: 74250000000
+    den: 1001
+  raster:
+    h_total: 2200
+    v_total: 1125
+    h_active: 1920
+    v_active: 1080
+    h_front: 88
+    hs_width: 44
+    v_front: 4
+    vs_lines: 10
+  field:
+    rate_x100: 5994
+    height: 540
+  fsm_frame_rate: 30
+  dual_ext_sync_delay: default
+  sync_gen:
+    fsync_clks: 2158
+    fsync_lines: 1125
+    hsync_clks_0: 45
+    hsync_clks_1: 1
+    hsync_clks_b_0: 1145
+    hsync_clks_b_1: 1101
+    csync_clks_0: 2157
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 1
+    csync_2x_a_clks_0: 1057
+    csync_2x_b_clks_1: 1101
+    csync_2x_b_clks_0: 2157
+    eq_pulses_a_clks_1: 1
+    eq_pulses_a_lines_1: 1
+    eq_pulses_a_clks_0: 1
+    eq_pulses_a_lines_0: 7
+    eq_pulses_b_clks_1: 1
+    eq_pulses_b_lines_1: 563
+    eq_pulses_b_clks_0: 1
+    eq_pulses_b_lines_0: 569
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 133
+    csync_serration_b_clks_1: 1013
+    csync_serration_b_clks_0: 1057
+    csync_serration_c_clks_1: 1101
+    csync_serration_c_clks_0: 1233
+    csync_serration_d_clks_1: 2113
+    csync_serration_d_clks_0: 2157
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 1101
+    vsync_b_lines_1: 563
+    vsync_b_clks_0: 1101
+    vsync_b_lines_0: 568
+    trisync_en: 1
+  adv7513:
+    hsync_placement: 88
+    hsync_duration: 44
+    vsync_placement: 2
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 191
+    vsync_delay: 20
+    interlace_offset: 0
+    width: 1920
+    height: 540
+- id: 1
+  name: 1080i50
+  shell_name: 1080i50
+  cpp_enum: _1080i50
+  abi_enum: _1080i50
+  abi_string: 1080i50
+  vhdl: C_1080I50
+  group: hd_1080i
+  doc: 1080i50
+  abi_comment: 1080i 50 Hz
+  abi_table_desc: 1080i 50 Hz
+  class: hd
+  interlaced: true
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 74250000
+    den: 1
+  raster:
+    h_total: 2640
+    v_total: 1125
+    h_active: 1920
+    v_active: 1080
+    h_front: 528
+    hs_width: 44
+    v_front: 4
+    vs_lines: 10
+  field:
+    rate_x100: 5000
+    height: 540
+  fsm_frame_rate: 25
+  dual_ext_sync_delay: default
+  sync_gen:
+    fsync_clks: 2596
+    fsync_lines: 1125
+    hsync_clks_0: 45
+    hsync_clks_1: 1
+    hsync_clks_b_0: 1365
+    hsync_clks_b_1: 1321
+    csync_clks_0: 2597
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 1
+    csync_2x_a_clks_0: 1277
+    csync_2x_b_clks_1: 1321
+    csync_2x_b_clks_0: 2597
+    eq_pulses_a_clks_1: 1
+    eq_pulses_a_lines_1: 1
+    eq_pulses_a_clks_0: 1
+    eq_pulses_a_lines_0: 7
+    eq_pulses_b_clks_1: 1
+    eq_pulses_b_lines_1: 563
+    eq_pulses_b_clks_0: 1
+    eq_pulses_b_lines_0: 569
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 133
+    csync_serration_b_clks_1: 1013
+    csync_serration_b_clks_0: 1277
+    csync_serration_c_clks_1: 1321
+    csync_serration_c_clks_0: 1453
+    csync_serration_d_clks_1: 2333
+    csync_serration_d_clks_0: 2597
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 1321
+    vsync_b_lines_1: 563
+    vsync_b_clks_0: 1321
+    vsync_b_lines_0: 568
+    trisync_en: 1
+  adv7513:
+    hsync_placement: 528
+    hsync_duration: 44
+    vsync_placement: 2
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 191
+    vsync_delay: 20
+    interlace_offset: 0
+    width: 1920
+    height: 540
+- id: 7
+  name: 1080p30
+  shell_name: 1080p30
+  cpp_enum: _1080p30
+  abi_enum: _1080p30
+  abi_string: 1080p30
+  vhdl: C_1080P30
+  group: hd_1080p
+  doc: 1080p30
+  abi_comment: 1080p 30 Hz
+  abi_table_desc: 1080p 30 Hz
+  class: hd
+  interlaced: false
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 74250000
+    den: 1
+  raster:
+    h_total: 2200
+    v_total: 1125
+    h_active: 1920
+    v_active: 1080
+    h_front: 88
+    hs_width: 44
+    v_front: 4
+    vs_lines: 5
+  field:
+    rate_x100: 3000
+    height: 1080
+  fsm_frame_rate: 30
+  dual_ext_sync_delay: hd
+  sync_gen:
+    fsync_clks: 2158
+    fsync_lines: 4
+    hsync_clks_0: 45
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 2157
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 133
+    csync_serration_b_clks_1: 2113
+    csync_serration_b_clks_0: 2157
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 1
+  adv7513:
+    hsync_placement: 88
+    hsync_duration: 44
+    vsync_placement: 4
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 191
+    vsync_delay: 41
+    interlace_offset: 0
+    width: 1920
+    height: 1080
+- id: 13
+  name: 1080p29.97
+  shell_name: 1080p2997
+  cpp_enum: _1080p2997
+  abi_enum: _1080p2997
+  abi_string: 1080p2997
+  vhdl: C_1080P2997
+  group: hd_1080p
+  doc: 1080p29.97 (drop-frame)
+  abi_comment: 1080p 29.97 Hz
+  abi_table_desc: 1080p 29.97 Hz
+  class: hd
+  interlaced: false
+  drop_frame: true
+  top_field_first: true
+  pixel_clock:
+    num: 74250000000
+    den: 1001
+  raster:
+    h_total: 2200
+    v_total: 1125
+    h_active: 1920
+    v_active: 1080
+    h_front: 88
+    hs_width: 44
+    v_front: 4
+    vs_lines: 5
+  field:
+    rate_x100: 2997
+    height: 1080
+  fsm_frame_rate: 30
+  dual_ext_sync_delay: hd
+  sync_gen:
+    fsync_clks: 2158
+    fsync_lines: 4
+    hsync_clks_0: 45
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 2157
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 133
+    csync_serration_b_clks_1: 2113
+    csync_serration_b_clks_0: 2157
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 1
+  adv7513:
+    hsync_placement: 88
+    hsync_duration: 44
+    vsync_placement: 4
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 191
+    vsync_delay: 41
+    interlace_offset: 0
+    width: 1920
+    height: 1080
+- id: 11
+  name: 1080p25
+  shell_name: 1080p25
+  cpp_enum: _1080p25
+  abi_enum: _1080p25
+  abi_string: 1080p25
+  vhdl: C_1080P25
+  group: hd_1080p
+  doc: 1080p25
+  abi_comment: 1080p 25 Hz
+  abi_table_desc: 1080p 25 Hz
+  class: hd
+  interlaced: false
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 74250000
+    den: 1
+  raster:
+    h_total: 2640
+    v_total: 1125
+    h_active: 1920
+    v_active: 1080
+    h_front: 528
+    hs_width: 44
+    v_front: 4
+    vs_lines: 5
+  field:
+    rate_x100: 2500
+    height: 1080
+  fsm_frame_rate: 25
+  dual_ext_sync_delay: hd
+  sync_gen:
+    fsync_clks: 2598
+    fsync_lines: 4
+    hsync_clks_0: 45
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 2597
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 133
+    csync_serration_b_clks_1: 2115
+    csync_serration_b_clks_0: 2597
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 1
+  adv7513:
+    hsync_placement: 528
+    hsync_duration: 44
+    vsync_placement: 4
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 191
+    vsync_delay: 41
+    interlace_offset: 0
+    width: 1920
+    height: 1080
+- id: 3
+  name: 1080p24
+  shell_name: 1080p24
+  cpp_enum: _1080p24
+  abi_enum: _1080p24
+  abi_string: 1080p24
+  vhdl: C_1080P24
+  group: hd_1080p
+  doc: 1080p24 (film rate)
+  abi_comment: 1080p 24 Hz
+  abi_table_desc: 1080p 24 Hz
+  class: hd
+  interlaced: false
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 74250000
+    den: 1
+  raster:
+    h_total: 2750
+    v_total: 1125
+    h_active: 1920
+    v_active: 1080
+    h_front: 638
+    hs_width: 44
+    v_front: 4
+    vs_lines: 5
+  field:
+    rate_x100: 2400
+    height: 1080
+  fsm_frame_rate: 24
+  dual_ext_sync_delay: hd
+  sync_gen:
+    fsync_clks: 2708
+    fsync_lines: 4
+    hsync_clks_0: 45
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 2707
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 133
+    csync_serration_b_clks_1: 2115
+    csync_serration_b_clks_0: 2707
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 1
+  adv7513:
+    hsync_placement: 638
+    hsync_duration: 44
+    vsync_placement: 4
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 191
+    vsync_delay: 41
+    interlace_offset: 0
+    width: 1920
+    height: 1080
+- id: 9
+  name: 1080p23.98
+  shell_name: 1080p2398
+  cpp_enum: _1080p2398
+  abi_enum: _1080p2398
+  abi_string: 1080p2398
+  vhdl: C_1080P2398
+  group: hd_1080p
+  doc: 1080p23.98 (drop-frame film)
+  abi_comment: 1080p 23.98 Hz
+  abi_table_desc: 1080p 23.98 Hz
+  class: hd
+  interlaced: false
+  drop_frame: true
+  top_field_first: true
+  pixel_clock:
+    num: 74250000000
+    den: 1001
+  raster:
+    h_total: 2750
+    v_total: 1125
+    h_active: 1920
+    v_active: 1080
+    h_front: 638
+    hs_width: 44
+    v_front: 4
+    vs_lines: 5
+  field:
+    rate_x100: 2398
+    height: 1080
+  fsm_frame_rate: 24
+  dual_ext_sync_delay: hd
+  sync_gen:
+    fsync_clks: 2708
+    fsync_lines: 4
+    hsync_clks_0: 45
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 2707
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 133
+    csync_serration_b_clks_1: 2115
+    csync_serration_b_clks_0: 2707
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 1
+  adv7513:
+    hsync_placement: 638
+    hsync_duration: 44
+    vsync_placement: 4
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 191
+    vsync_delay: 41
+    interlace_offset: 0
+    width: 1920
+    height: 1080

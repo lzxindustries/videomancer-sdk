@@ -43,6 +43,11 @@ use work.video_timing_pkg.all;
 use work.core_pkg.all;
 
 entity yuv444_30b_to_yuv422_20b is
+    generic (
+        -- false: phase-0 = U (Cr-first after ADV7181 cr_cb_swap, ADV7393 bus).
+        -- true:  phase-0 = V (Cb-first for ADV7513 Style-3 + Table 59 CSC).
+        G_CB_FIRST : boolean := false
+    );
     port (
         clk : in std_logic;
         i_data : in t_video_stream_yuv444_30b;
@@ -116,10 +121,18 @@ begin
             -- Y always passes through, U/V alternate on C
             s_yuv422_y <= s_y_in;
             case s_phase is
-                when '0' => -- U phase
-                    s_yuv422_c <= s_u_in;
-                when '1' => -- V phase
-                    s_yuv422_c <= s_v_in;
+                when '0' =>
+                    if G_CB_FIRST then
+                        s_yuv422_c <= s_v_in;
+                    else
+                        s_yuv422_c <= s_u_in;
+                    end if;
+                when '1' =>
+                    if G_CB_FIRST then
+                        s_yuv422_c <= s_u_in;
+                    else
+                        s_yuv422_c <= s_v_in;
+                    end if;
                 when others =>
                     null;
             end case;

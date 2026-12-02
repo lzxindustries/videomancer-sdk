@@ -16,10 +16,18 @@ HARDWARE = rev_b
 CORE = yuv444_30b
 PLATFORM = ice40
 SEED ?= 1
+# Seconds each nextpnr attempt may take before the next seed is tried
+# (2026-09-27: seed 1 spun for ten minutes on two SD Standalone designs and
+# died in router1; the next seed routed them in seconds). Retries SEED,
+# SEED+1 and SEED+2; the seed that closed is reported on stdout. SIGKILL: on
+# 2026-09-27 a TERM-limited attempt ran 48 minutes, so the router does not
+# stop on SIGTERM.
+NEXTPNR_TIMEOUT ?= 300
 # Optional synth_ice40 flags from program TOML firmware.synth_opts (e.g. -abc2).
 SYNTH_OPTS ?=
 
-VHD_FILES = $(wildcard $(VIDEOMANCER_SDK_ROOT)/fpga/core/${CORE}/rtl/*.vhd) \
+VHD_FILES = $(wildcard $(VIDEOMANCER_SDK_ROOT)/fpga/core/rtl/*.vhd) \
+	$(wildcard $(VIDEOMANCER_SDK_ROOT)/fpga/core/${CORE}/rtl/*.vhd) \
 	$(VIDEOMANCER_SDK_ROOT)/fpga/common/rtl/core_config/$(CONFIG)_pkg.vhd \
 	$(wildcard $(VIDEOMANCER_SDK_ROOT)/fpga/common/rtl/serial/*.vhd) \
 	$(wildcard $(VIDEOMANCER_SDK_ROOT)/fpga/common/rtl/dsp/*.vhd) \
@@ -48,7 +56,16 @@ $(JSON_FILE): $(VHD_FILES)
 
 $(ASC_FILE): $(JSON_FILE)
 	@mkdir -p $(dir $@)
-	nextpnr-ice40 --$(DEVICE) --package $(PACKAGE) --pcf $(PCF_FILE) --freq $(FREQUENCY) --json $< --asc $@ --seed $(SEED) --timing-allow-fail
+	@rm -f $(BIN_FILE)
+	@rm -f $@
+	@for s in $(SEED) $$(( $(SEED) + 1 )) $$(( $(SEED) + 2 )); do \
+	  echo "nextpnr-ice40 --$(DEVICE) --package $(PACKAGE) --pcf $(PCF_FILE) --freq $(FREQUENCY) --json $< --asc $@ --seed $$s --timing-allow-fail"; \
+	  if timeout -s KILL $(NEXTPNR_TIMEOUT) nextpnr-ice40 --$(DEVICE) --package $(PACKAGE) --pcf $(PCF_FILE) --freq $(FREQUENCY) --json $< --asc $@ --seed $$s --timing-allow-fail; then \
+	    echo "nextpnr: placed and routed with seed $$s"; break; \
+	  else \
+	    echo "nextpnr: seed $$s failed or exceeded $(NEXTPNR_TIMEOUT) s, trying the next seed"; rm -f $@; \
+	  fi; \
+	done; test -f $@
 
 $(BIN_FILE): $(ASC_FILE)
 	icepack $< $@

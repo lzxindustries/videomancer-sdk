@@ -45,13 +45,10 @@ namespace videomancer_abi_v1_0
         constexpr uint8_t h_phase_analog_in       = 0x0B;
     }
 
-    /// @brief Post-program sync delay added to reg 0x09 for yuv444 core
-    ///        (blanking 2 + 444→422 sync 2). Aligns Sync Out with encoder HSYNC.
-    constexpr uint16_t yuv444_core_sync_post_delay_clks = 4;
-    /// @brief Same post-program path as yuv444 for gbr444 (blanking + 422 sync).
-    constexpr uint16_t gbr444_core_sync_post_delay_clks = 4;
-    /// @brief Native 422 cores have no blanking/converter after program_top.
-    constexpr uint16_t gbr422_core_sync_post_delay_clks = 0;
+    // Register 0x09 carries processing_delay_clks alone. The core's own
+    // post-program delay (blanking + 444-to-422 sync) is C_CORE_SYNC_POST_DELAY
+    // in fpga/core/rtl/core_pkg.vhd and is added in RTL; it has no copy here
+    // (Stage 5 item 3, 2026-09-26).
 
     /// @brief Bit positions for toggle switches in register 0x06
     namespace toggle_switch_bit
@@ -66,6 +63,7 @@ namespace videomancer_abi_v1_0
     /// @brief Video timing mode IDs
     enum class video_timing_id : uint8_t
     {
+        // BEGIN GENERATED video-timings:abi_timing_id_enum yaml-sha256:4f5d7862d543
         ntsc         = 0x0,  // 480i59.94 NTSC
         _1080i50     = 0x1,  // 1080i 50 Hz
         _1080i5994   = 0x2,  // 1080i 59.94 Hz
@@ -82,6 +80,7 @@ namespace videomancer_abi_v1_0
         _1080p2997   = 0xD,  // 1080p 29.97 Hz
         _720p60      = 0xE,  // 720p 60 Hz
         reserved     = 0xF   // Reserved
+        // END GENERATED video-timings:abi_timing_id_enum
     };
 
     /// @brief Total number of valid (non-reserved) timing IDs.
@@ -91,6 +90,7 @@ namespace videomancer_abi_v1_0
     /// @details Names match the TOML `supported_timings` array values.
     inline const char* video_timing_id_to_string(video_timing_id id) {
         switch (id) {
+            // BEGIN GENERATED video-timings:abi_timing_id_to_string yaml-sha256:4f5d7862d543
             case video_timing_id::ntsc:        return "ntsc";
             case video_timing_id::_1080i50:    return "1080i50";
             case video_timing_id::_1080i5994:  return "1080i5994";
@@ -107,6 +107,7 @@ namespace videomancer_abi_v1_0
             case video_timing_id::_1080p2997:  return "1080p2997";
             case video_timing_id::_720p60:     return "720p60";
             default:                           return "reserved";
+            // END GENERATED video-timings:abi_timing_id_to_string
         }
     }
 
@@ -141,7 +142,7 @@ namespace videomancer_abi_v1_0
         uint16_t clocks_per_line;  ///< Total pixel clocks per line (including blanking)
         uint16_t lines_per_frame;  ///< Total lines per frame (including blanking)
         bool     is_interlaced;    ///< True if interlaced (two fields per frame)
-        bool     is_sd;            ///< True if standard-definition (13.5 MHz pixel clock)
+        uint8_t  timing_class;     ///< 0 = SD (480i/576i, 13.5 MHz), 1 = ED (480p/576p, 27 MHz), 2 = HD (74.25 MHz)
     };
 
     /// @brief SPI register index that carries the video timing ID.
@@ -160,38 +161,40 @@ namespace videomancer_abi_v1_0
     ///          Entry 15 is reserved (all zeros).
     ///          Matches C_VIDEO_SYNC_CONFIG_ARRAY in video_sync_pkg.vhd.
     constexpr video_timing_config video_timing_configs[16] = {
+        // BEGIN GENERATED video-timings:abi_timing_configs yaml-sha256:4f5d7862d543
         // Index 0: C_NTSC — 480i 59.94 Hz
-        { 720, 486, 858, 525, true, true },
+        { 720, 480, 858, 525, true, 0 },
         // Index 1: C_1080I50 — 1080i 50 Hz
-        { 1920, 1080, 2640, 1125, true, false },
+        { 1920, 1080, 2640, 1125, true, 2 },
         // Index 2: C_1080I5994 — 1080i 59.94 Hz
-        { 1920, 1080, 2200, 1125, true, false },
+        { 1920, 1080, 2200, 1125, true, 2 },
         // Index 3: C_1080P24 — 1080p 24 Hz
-        { 1920, 1080, 2750, 1125, false, false },
+        { 1920, 1080, 2750, 1125, false, 2 },
         // Index 4: C_480P — 480p 59.94 Hz
-        { 720, 480, 858, 525, false, true },
+        { 720, 480, 858, 525, false, 1 },
         // Index 5: C_720P50 — 720p 50 Hz
-        { 1280, 720, 1980, 750, false, false },
+        { 1280, 720, 1980, 750, false, 2 },
         // Index 6: C_720P5994 — 720p 59.94 Hz
-        { 1280, 720, 1650, 750, false, false },
+        { 1280, 720, 1650, 750, false, 2 },
         // Index 7: C_1080P30 — 1080p 30 Hz
-        { 1920, 1080, 2200, 1125, false, false },
+        { 1920, 1080, 2200, 1125, false, 2 },
         // Index 8: C_PAL — 576i 50 Hz
-        { 720, 576, 864, 625, true, true },
+        { 720, 576, 864, 625, true, 0 },
         // Index 9: C_1080P2398 — 1080p 23.98 Hz
-        { 1920, 1080, 2750, 1125, false, false },
+        { 1920, 1080, 2750, 1125, false, 2 },
         // Index 10: C_1080I60 — 1080i 60 Hz
-        { 1920, 1080, 2200, 1125, true, false },
+        { 1920, 1080, 2200, 1125, true, 2 },
         // Index 11: C_1080P25 — 1080p 25 Hz
-        { 1920, 1080, 2640, 1125, false, false },
+        { 1920, 1080, 2640, 1125, false, 2 },
         // Index 12: C_576P — 576p 50 Hz
-        { 720, 576, 864, 625, false, true },
+        { 720, 576, 864, 625, false, 1 },
         // Index 13: C_1080P2997 — 1080p 29.97 Hz
-        { 1920, 1080, 2200, 1125, false, false },
+        { 1920, 1080, 2200, 1125, false, 2 },
         // Index 14: C_720P60 — 720p 60 Hz
-        { 1280, 720, 1650, 750, false, false },
+        { 1280, 720, 1650, 750, false, 2 },
         // Index 15: Reserved
-        { 0, 0, 0, 0, false, false },
+        { 0, 0, 0, 0, false, 0 },
+        // END GENERATED video-timings:abi_timing_configs
     };
 
     /// @brief Look up the video timing configuration for a timing ID.

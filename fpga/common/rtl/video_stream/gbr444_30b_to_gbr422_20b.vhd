@@ -132,7 +132,7 @@ begin
     end process;
 
     -- Output assignments with 2-cycle delay
-    o_data.g <= s_gbr422_y_out;
+    o_data.y <= s_gbr422_y_out;
     o_data.c <= s_gbr422_c_out;
 
     -- Sync outputs with 2-cycle delay
