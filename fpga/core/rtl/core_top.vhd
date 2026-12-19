@@ -153,6 +153,11 @@ architecture rtl of core_top is
   signal s_program_in_yuv  : t_video_stream_yuv444_30b;
   signal s_program_out_yuv : t_video_stream_yuv444_30b;
   signal s_blanking_out_yuv : t_video_stream_yuv444_30b;
+  -- hsync-to-avid distance parity of the program input (4:2:2 phase anchor)
+  signal s_in_hs_prev        : std_logic := '1';
+  signal s_in_av_prev        : std_logic := '0';
+  signal s_in_hs_dist_lsb    : std_logic := '0';
+  signal s_hsync_avid_parity : std_logic := '0';
   signal s_video_out_hdmi : t_video_stream_yuv422_20b;
   signal s_program_in_gbr  : t_video_stream_gbr444_30b;
   signal s_program_out_gbr : t_video_stream_gbr444_30b;
@@ -815,6 +820,32 @@ begin
     );
 
   -- ========================================================================
+  -- 4:2:2 PHASE ANCHOR
+  -- ========================================================================
+  -- The ADV7513 (DE from HSYNC) and the ADV7393 count Cb/Cr pairs from HSYNC.
+  -- The packers below take their phase from the program's output hsync and
+  -- this parity: the distance from hsync_n falling to avid rising on the
+  -- program INPUT, which the core owns. A program whose avid is held high,
+  -- or leaves an odd number of clocks off its hsync, used to swap Cb and Cr
+  -- (a 180-degree hue turn on camera video, also at mix 0; Discord
+  -- 2026-12-16/19, Combing, Flock and ~260 library programs in simulation).
+  p_hsync_avid_parity : process (vid_clk)
+  begin
+    if rising_edge(vid_clk) then
+      s_in_hs_prev <= s_program_in.hsync_n;
+      s_in_av_prev <= s_program_in.avid;
+      if s_program_in.hsync_n = '0' and s_in_hs_prev = '1' then
+        s_in_hs_dist_lsb <= '1';  -- distance of the next pixel
+      else
+        s_in_hs_dist_lsb <= not s_in_hs_dist_lsb;
+      end if;
+      if s_program_in.avid = '1' and s_in_av_prev = '0' then
+        s_hsync_avid_parity <= s_in_hs_dist_lsb;
+      end if;
+    end if;
+  end process;
+
+  -- ========================================================================
   -- PROGRAM OUTPUT: blanking, then the 4:4:4 to 4:2:2 packer onto the bus
   -- ========================================================================
   GEN_YUV_OUT : if not C_CORE_GBR generate
@@ -826,22 +857,28 @@ begin
       );
 
     yuv444_30b_to_yuv422_20b_inst : entity work.yuv444_30b_to_yuv422_20b
+      generic map(
+        G_HSYNC_PHASE => true
+      )
       port map(
         clk => vid_clk,
         i_data => s_blanking_out_yuv,
-        o_data => s_video_out
+        o_data => s_video_out,
+        i_hsync_avid_parity => s_hsync_avid_parity
       );
 
     GEN_HDMI_CB_FIRST_422 : if C_ENABLE_SD and C_HDMI_TX_422_STYLE3
       and C_HDMI_STYLE3_CB_FIRST generate
       yuv444_30b_to_yuv422_hdmi_inst : entity work.yuv444_30b_to_yuv422_20b
         generic map(
-          G_CB_FIRST => true
+          G_CB_FIRST    => true,
+          G_HSYNC_PHASE => true
         )
         port map(
           clk => vid_clk,
           i_data => s_blanking_out_yuv,
-          o_data => s_video_out_hdmi
+          o_data => s_video_out_hdmi,
+          i_hsync_avid_parity => s_hsync_avid_parity
         );
     end generate;
 
@@ -865,10 +902,14 @@ begin
       );
 
     gbr444_30b_to_gbr422_20b_inst : entity work.gbr444_30b_to_gbr422_20b
+      generic map(
+        G_HSYNC_PHASE => true
+      )
       port map(
         clk => vid_clk,
         i_data => s_blanking_out_gbr,
-        o_data => s_video_out
+        o_data => s_video_out,
+        i_hsync_avid_parity => s_hsync_avid_parity
       );
 
     p_hdmi_align : process(vid_clk)

@@ -43,10 +43,16 @@ use work.video_timing_pkg.all;
 use work.core_pkg.all;
 
 entity gbr444_30b_to_gbr422_20b is
+    generic (
+        -- See yuv444_30b_to_yuv422_20b: phase from hsync_n, B first at the
+        -- first active pixel.
+        G_HSYNC_PHASE : boolean := false
+    );
     port (
         clk : in std_logic;
         i_data : in t_video_stream_gbr444_30b;
-        o_data : out t_video_stream_gbr422_20b
+        o_data : out t_video_stream_gbr422_20b;
+        i_hsync_avid_parity : in std_logic := '0'
     );
 end gbr444_30b_to_gbr422_20b;
 
@@ -106,7 +112,17 @@ begin
             s_field_n_d1 <= s_field_n_in;
 
             -- Phase control logic
-            if s_phase_reset = '1' then
+            if G_HSYNC_PHASE then
+                -- s_phase is the phase of the pixel in the input registers.
+                -- At the first hsync_n low pixel (distance 0) load the phase
+                -- of distance 1 so that distance D (the first active pixel)
+                -- gets phase 0 (B): (D - 1) mod 2 = not parity(D).
+                if s_hsync_n_in = '0' and s_hsync_n_d1 = '1' then
+                    s_phase <= not i_hsync_avid_parity;
+                else
+                    s_phase <= not s_phase;
+                end if;
+            elsif s_phase_reset = '1' then
                 s_phase <= '0'; -- Start with B phase
             elsif s_avid_in = '1' then
                 s_phase <= not s_phase; -- Toggle phase each valid pixel

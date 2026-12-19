@@ -30,6 +30,20 @@
 --   Y/C data out:  3 clock cycles from data inputs  (input reg + mux + output)
 --   Note: Sync signals arrive 1 clock cycle before the corresponding
 --   Y/C data. This is by design to match downstream pipeline alignment.
+--
+-- Chroma phase (G_HSYNC_PHASE):
+--   false: the Cb/Cr phase restarts when avid falls and steps once per
+--     avid pixel (the original behaviour).
+--   true: the phase restarts at every falling edge of hsync_n and steps
+--     every clock, loaded so that the first active pixel is Cb when the
+--     hsync-to-avid distance has the parity given on i_hsync_avid_parity
+--     (measured by the caller on a stream whose avid is trusted, e.g. the
+--     program input). The ADV7513 (DE generated from HSYNC) and the ADV7393
+--     count the 4:2:2 pairs from HSYNC, so this ties the phase to what the
+--     receivers use. For a program whose avid leaves with its hsync the
+--     output is identical; a program whose avid is held high, or leaves an
+--     odd number of clocks off its hsync, no longer swaps Cb and Cr
+--     (Discord 2026-12-16/19: blue tint at mix 0).
 
 --------------------------------------------------------------------------------
 
@@ -46,12 +60,14 @@ entity yuv444_30b_to_yuv422_20b is
     generic (
         -- false: phase-0 = U (Cr-first after ADV7181 cr_cb_swap, ADV7393 bus).
         -- true:  phase-0 = V (Cb-first for ADV7513 Style-3 + Table 59 CSC).
-        G_CB_FIRST : boolean := false
+        G_CB_FIRST    : boolean := false;
+        G_HSYNC_PHASE : boolean := false
     );
     port (
         clk : in std_logic;
         i_data : in t_video_stream_yuv444_30b;
-        o_data : out t_video_stream_yuv422_20b
+        o_data : out t_video_stream_yuv422_20b;
+        i_hsync_avid_parity : in std_logic := '0'
     );
 end yuv444_30b_to_yuv422_20b;
 
@@ -111,7 +127,17 @@ begin
             s_field_n_d1 <= s_field_n_in;
 
             -- Phase control logic
-            if s_phase_reset = '1' then
+            if G_HSYNC_PHASE then
+                -- s_phase is the phase of the pixel in the input registers.
+                -- At the first hsync_n low pixel (distance 0) load the phase
+                -- of distance 1 so that distance D (the first active pixel)
+                -- gets phase 0 (U/Cb): (D - 1) mod 2 = not parity(D).
+                if s_hsync_n_in = '0' and s_hsync_n_d1 = '1' then
+                    s_phase <= not i_hsync_avid_parity;
+                else
+                    s_phase <= not s_phase;
+                end if;
+            elsif s_phase_reset = '1' then
                 s_phase <= '0'; -- Start with U/Cb phase
             elsif s_avid_in = '1' then
                 s_phase <= not s_phase; -- Toggle phase each valid pixel

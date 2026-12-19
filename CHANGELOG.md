@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **4:2:2 chroma phase taken from HSYNC (firmware 1.0.3)** - the core's
+  4:4:4 to 4:2:2 packers (`yuv444_30b_to_yuv422_20b`,
+  `gbr444_30b_to_gbr422_20b`) restart the Cb/Cr phase at each output hsync,
+  anchored by the hsync-to-avid parity core_top measures on the program
+  input (`G_HSYNC_PHASE`, `i_hsync_avid_parity`). The ADV7513 and ADV7393
+  count the pairs from HSYNC; before, a program whose `data_out.avid` was an
+  odd number of clocks off its `data_out.hsync_n`, or held high (a mix stage
+  with `enable => '1'`), turned hue to its complement. Programs whose avid
+  leaves with their hsync give the same output as before. Rebuild a program
+  to pick up the fix.
+  - `tests/vhdl/run_program_latency.py <program_dir> --config hd_hdmi` measures
+    a program's hsync and avid latency in GHDL (FAIL_ODD, FAIL_AVID).
+  - `tests/vhdl/tb_yuv422_hsync_phase.vhd` checks the packer on well-formed and
+    malformed streams.
+  - Keep `data_out.avid` delayed by the same number of clocks as
+    `data_out.hsync_n` and the data.
+
 - **Program categories** — 18 categories in six families replace the 37 used
   since multi-category support: Utility, Color, Mix, Analog, Glitch, Mosaic,
   Warp, Mirror, Time, Edges, Print, Material, Computer, Camera, Arcade, Scene,
