@@ -207,6 +207,16 @@ All structures use `#pragma pack(push, 1)` for byte-aligned packing.
 |------:|------|-------------|
 | 0x00000000 | `none` | No flags set (uncompressed payload) |
 | 0x00000001 | `compressed_deflate` | Payload is raw DEFLATE compressed (RFC 1951, wbits=10) |
+| 0x00000002 | `half_width_core` | SDK ABI 1.1 (2026-12-17). The bitstream was built with the half-width core, so it runs timing ID 0xF (half-width 1080p50 / 59.94 / 60) |
+
+`half_width_core` is set by `vmprog_pack.py` on every `bitstream_hd_standalone`
+entry; pack only bitstreams built with the same SDK. The firmware runs timing
+0xF with a program only when the bitstream it loads has the flag and the
+program runs any HD timing (`supported_timings` 0, or any HD bit). There is no
+`supported_timings` bit for 0xF: bit 15 stays reserved and must be 0. Readers
+that predate the flag (firmware before ABI 1.1, LZX Connect, the storefront
+reader) test bit 0 only, so a flagged package loads on them unchanged, and an
+unflagged (older) package never runs 0xF on new firmware.
 
 ### 4.3 Artifact Hash
 

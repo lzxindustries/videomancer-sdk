@@ -34,6 +34,12 @@ FIRMWARE = SDK.parent
 RP2040 = FIRMWARE / "videomancer_rp2040" / "src"
 MONOREPO = FIRMWARE.parents[3]
 YAML_PATH = SDK / "config" / "video_timings.yaml"
+# Half-width 1080p50 / 59.94 / 60 (ABI 1.1, 2026-12-17). A separate file so the
+# 15 timings above, and every region rendered from them alone, keep their hash.
+HALF_YAML_PATH = SDK / "config" / "video_timings_half_width.yaml"
+# Active-video window (AVID) of the FPGA sync generator: each field's first
+# active line (ramp origin, Lars 2026-12-17). Separate for the same reason.
+AW_YAML_PATH = SDK / "config" / "video_active_window.yaml"
 
 # (section, path, comment prefix)
 TARGETS: dict[str, tuple[Path, str]] = {
@@ -52,6 +58,20 @@ TARGETS: dict[str, tuple[Path, str]] = {
     "vhdl_dual_ext_sync_delay": (SDK / "fpga/common/rtl/video_timing/video_timing_pkg.vhd", "--"),
     "vhdl_sync_config_array": (SDK / "fpga/common/rtl/video_sync/video_sync_pkg.vhd", "--"),
     "py_timings": (MONOREPO / "platform/kernel/lzx_test/vmtest/timings.py", "#"),
+}
+
+# Regions rendered from HALF_YAML_PATH, stamped with that file's hash.
+HALF_TARGETS: dict[str, tuple[Path, str]] = {
+    "vhdl_half_width_constants": (SDK / "fpga/common/rtl/video_timing/video_timing_pkg.vhd", "--"),
+    "vhdl_half_width_sync_configs": (SDK / "fpga/common/rtl/video_sync/video_sync_pkg.vhd", "--"),
+    "abi_half_width": (SDK / "src/lzx/videomancer/videomancer_abi.hpp", "//"),
+    "cpp_adv7513_half_width": (RP2040 / "common/lzx/board/drivers/adv7513/adv7513.cpp", "//"),
+    "py_half_width_timings": (MONOREPO / "platform/kernel/lzx_test/vmtest/timings.py", "#"),
+}
+
+# Regions rendered from AW_YAML_PATH (with the two timing files), stamped with its hash.
+AW_TARGETS: dict[str, tuple[Path, str]] = {
+    "vhdl_avid_window": (SDK / "fpga/common/rtl/video_sync/video_sync_pkg.vhd", "--"),
 }
 
 SYNC_FIELDS_ORDER = [
@@ -82,7 +102,75 @@ def load(path: Path = YAML_PATH) -> tuple[dict, str]:
     assert data.get("schema") == 1, "unsupported video_timings.yaml schema"
     ids = [t["id"] for t in data["timings"]]
     assert len(ids) == 15 and sorted(ids) == list(range(15)), "expected timing ids 0..14"
+    if HALF_YAML_PATH.exists():
+        data["half_width"], _ = load_half()
     return data, digest
+
+
+def load_half(path: Path = HALF_YAML_PATH) -> tuple[dict, str]:
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()[:12]
+    data = yaml.safe_load(raw.decode("utf-8"))
+    assert data.get("schema") == 1, "unsupported video_timings_half_width.yaml schema"
+    assert data["timing_id"] == 15, "half-width timings take the reserved id 0xF"
+    rates = [t["half_rate"] for t in data["timings"]]
+    assert sorted(rates) == [0, 1, 2], "expected half_rate 0, 1, 2"
+    for t in data["timings"]:
+        r = t["raster"]
+        assert r["h_active"] == 960 and r["v_active"] == 1080 and r["v_total"] == 1125, t["name"]
+        assert not t["interlaced"], t["name"]
+        a = t["adv7513"]
+        # The ADV7513 DE generator counts input pixels (74.25 MHz) with the
+        # clock x2 repetition, so its H positions are the half-width line's.
+        assert a["width"] == r["h_active"] and a["height"] == r["v_active"], t["name"]
+        assert a["hsync_placement"] == r["h_front"] and a["hsync_duration"] == r["hs_width"], t["name"]
+        assert a["hsync_delay"] == r["h_total"] - r["h_active"] - r["h_front"] - 1, t["name"]
+        assert a["vic"] in (16, 31), t["name"]
+    return data, digest
+
+
+def load_aw(path: Path = AW_YAML_PATH) -> tuple[dict, str]:
+    """The active-window file plus the timings it is resolved against."""
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()[:12]
+    aw = yaml.safe_load(raw.decode("utf-8"))
+    assert aw.get("schema") == 1, "unsupported video_active_window.yaml schema"
+    data, _ = load()
+    ids = sorted(i for st in aw["standards"] for i in st["ids"])
+    expect = list(range(15)) + ([15] if "half_width" in data else [])
+    assert ids == expect, f"video_active_window.yaml must list every timing id once: {ids}"
+    aw["timings"] = data["timings"]
+    aw["half_width"] = data.get("half_width")
+    return aw, digest
+
+
+def avid_windows(aw: dict) -> dict[int, tuple[int, int, int, int, str]]:
+    """Timing id -> (f1_first, f1_last, f2_first, f2_last, comment) in generator line-counter numbers."""
+    timings = by_id(aw)
+    out: dict[int, tuple[int, int, int, int, str]] = {}
+    for st in aw["standards"]:
+        for i in st["ids"]:
+            if i == 15:
+                t = aw["half_width"]["timings"][0]
+                interlaced, v_active = t["interlaced"], t["raster"]["v_active"]
+                vs = t["sync_gen"]["vsync_a_lines_1"]
+            else:
+                t = timings[i]
+                interlaced, v_active = t["interlaced"], t["raster"]["v_active"]
+                vs = t["sync_gen"]["vsync_a_lines_1"]
+            first = st["first_active"]
+            assert len(first) == (2 if interlaced else 1), (st["key"], i)
+            n = v_active // 2 if interlaced else v_active
+            off = vs - st["vsync_line"]
+            f1 = first[0] + off
+            f2 = first[1] + off if interlaced else 1
+            f2_last = f2 + n - 1 if interlaced else 0
+            std = " / ".join(str(x) for x in first)
+            note = f"{st['key']} {st['ref']}: first active line {std}"
+            if off:
+                note += f" (counter = line + {off})"
+            out[i] = (f1, f1 + n - 1, f2, f2_last, note)
+    return out
 
 
 def by_id(data: dict) -> dict[int, dict]:
@@ -187,13 +275,21 @@ def r_cpp_adv7513_timings(d: dict) -> str:
 
 def r_abi_timing_id_enum(d: dict) -> str:
     out = [f"        {t['abi_enum']}".ljust(21) + f"= 0x{t['id']:X},  // {t['abi_comment']}" for t in sorted(d["timings"], key=lambda t: t["id"])]
-    out.append("        reserved     = 0xF   // Reserved")
+    h = d.get("half_width")
+    if h:
+        out.append(f"        {h['abi_enum']}".ljust(21) + f"= 0x{h['timing_id']:X},  // {h['abi_comment']}")
+        out.append("        reserved".ljust(21) + f"= 0x{h['timing_id']:X}   // ABI 1.0 name of 0xF, kept for source compatibility")
+    else:
+        out.append("        reserved     = 0xF   // Reserved")
     return "\n".join(out) + "\n"
 
 
 def r_abi_timing_id_to_string(d: dict) -> str:
     out = ["            case video_timing_id::" + f"{t['abi_enum']}:".ljust(13) + f'return "{t["abi_string"]}";'
            for t in sorted(d["timings"], key=lambda t: t["id"])]
+    h = d.get("half_width")
+    if h:
+        out.append("            case video_timing_id::" + f"{h['abi_enum']}:".ljust(13) + f'return "{h["abi_string"]}";')
     out.append("            " + "default:".ljust(35) + 'return "reserved";')
     return "\n".join(out) + "\n"
 
@@ -205,8 +301,17 @@ def r_abi_timing_configs(d: dict) -> str:
         out.append(f"        // Index {t['id']}: {t['vhdl']} — {t['abi_table_desc']}")
         out.append(f"        {{ {r['h_active']}, {r['v_active']}, {r['h_total']}, {r['v_total']}, "
                    f"{cpp_bool(t['interlaced'])}, {ABI_CLASS[t['class']]} }},")
-    out.append("        // Index 15: Reserved")
-    out.append("        { 0, 0, 0, 0, false, 0 },")
+    h = d.get("half_width")
+    if h:
+        t = min(h["timings"], key=lambda t: t["half_rate"])
+        r = t["raster"]
+        out.append(f"        // Index {h['timing_id']}: {h['vhdl']} — {h['abi_table_desc']}")
+        out.append(f"        // (clocks_per_line is the 60 / 59.94 Hz line; see half_width_timing_configs)")
+        out.append(f"        {{ {r['h_active']}, {r['v_active']}, {r['h_total']}, {r['v_total']}, "
+                   f"{cpp_bool(t['interlaced'])}, {ABI_CLASS[t['class']]} }},")
+    else:
+        out.append("        // Index 15: Reserved")
+        out.append("        { 0, 0, 0, 0, false, 0 },")
     return "\n".join(out) + "\n"
 
 
@@ -297,7 +402,141 @@ def r_py_timings(d: dict) -> str:
     return "\n".join(out) + "\n"
 
 
-RENDERERS = {name[2:]: fn for name, fn in globals().items() if name.startswith("r_")}
+# --------------------------------------------------------------------------- half-width renderers
+def r_vhdl_half_width_constants(h: dict) -> str:
+    out = [f"  constant {h['vhdl']}".ljust(27) + f": t_video_timing_id := \"{h['timing_id']:04b}\"; -- {h['timing_id']}"]
+    out.append("  subtype t_half_rate is std_logic_vector(1 downto 0);")
+    for t in sorted(h["timings"], key=lambda t: t["half_rate"]):
+        out.append(f"  constant {t['vhdl_rate']}".ljust(27) + f": t_half_rate := \"{t['half_rate']:02b}\"; -- {t['name']}")
+    return "\n".join(out) + "\n"
+
+
+def r_vhdl_half_width_sync_configs(h: dict) -> str:
+    acc_w = 16
+    out = ["  type t_video_sync_config_half_array is array (0 to 3) of t_video_sync_config;", "",
+           "  constant C_VIDEO_SYNC_CONFIG_HALF : t_video_sync_config_half_array := ("]
+    rows = sorted(h["timings"], key=lambda t: t["half_rate"])
+
+    def entry(head: str, fields: dict[str, int], last: bool) -> None:
+        out.append(head)
+        for i, k in enumerate(SYNC_FIELDS_ORDER):
+            v = fields[k]
+            if k in ("trisync_en", "top_field_first", "is_interlaced"):
+                expr = f"'{v}'"
+            elif k in ("hramp_increment", "vramp_increment"):
+                expr = f"to_unsigned({v}, C_VIDEO_SYNC_ACCUMULATOR_WIDTH)"
+            else:
+                expr = f"to_unsigned({v}, C_VIDEO_SYNC_DATA_WIDTH)"
+            lead = "    (" if i == 0 else "    "
+            name = k.ljust(25 if i else 24)
+            sep = "" if i == len(SYNC_FIELDS_ORDER) - 1 else ","
+            out.append(f"{lead}{name}=> {expr}{sep}")
+        out.append("    )" if last else "    ),")
+
+    for t in rows:
+        entry(f"    {t['half_rate']}".ljust(29) + f"=> -- {t['vhdl_rate']} ({t['name']})", sync_fields(t, acc_w), False)
+    # The unused rate code runs the 60 Hz line rather than an all-zero config.
+    entry("    others                   => -- unused rate code: the 60 Hz line", sync_fields(rows[0], acc_w), True)
+    out.append("  );")
+    return "\n".join(out) + "\n"
+
+
+def r_abi_half_width(h: dict) -> str:
+    rows = sorted(h["timings"], key=lambda t: t["half_rate"])
+    out = [f"    constexpr uint8_t timing_id_1080p_half = 0x{h['timing_id']:X};",
+           "    constexpr uint8_t half_rate_shift = 4;   ///< registers_in(8)(5 downto 4)",
+           "    constexpr uint16_t half_rate_mask = 0x0030;",
+           "    enum class half_rate : uint8_t",
+           "    {"]
+    for t in rows:
+        out.append(f"        _{t['shell_name'].replace('1080p', '').rstrip('h')}".ljust(16) + f"= {t['half_rate']},  // {t['ui_name']}")
+    out.append("    };")
+    out.append(f"    constexpr video_timing_config half_width_timing_configs[{len(rows)}] = {{")
+    for t in rows:
+        r = t["raster"]
+        out.append(f"        {{ {r['h_active']}, {r['v_active']}, {r['h_total']}, {r['v_total']}, "
+                   f"{cpp_bool(t['interlaced'])}, {ABI_CLASS[t['class']]} }},  // {t['ui_name']}")
+    out.append("    };")
+    return "\n".join(out) + "\n"
+
+
+# --------------------------------------------------------------------------- active-window renderer
+def r_vhdl_avid_window(aw: dict) -> str:
+    w = avid_windows(aw)
+    names = {t["id"]: t["vhdl"] for t in aw["timings"]}
+    if aw.get("half_width"):
+        names[15] = aw["half_width"]["vhdl"]
+    out = ["  -- AVID opens on f1_first..f1_last and f2_first..f2_last of the generator's",
+           "  -- line counter (f2 empty when progressive): each field's first active line.",
+           "  type t_video_avid_window is record",
+           "    f1_first : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0);",
+           "    f1_last  : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0);",
+           "    f2_first : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0);",
+           "    f2_last  : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0);",
+           "  end record;",
+           "  type t_video_avid_window_array is array (0 to 15) of t_video_avid_window;",
+           "",
+           "  constant C_VIDEO_AVID_WINDOW_ARRAY : t_video_avid_window_array := ("]
+
+    def u(v: int) -> str:
+        return f"to_unsigned({v}, C_VIDEO_SYNC_DATA_WIDTH)"
+
+    for i in sorted(w):
+        f1, f1l, f2, f2l, note = w[i]
+        out.append(f"    {i:<2} => (f1_first => {u(f1)}, f1_last => {u(f1l)},"
+                   f" f2_first => {u(f2)}, f2_last => {u(f2l)}), -- {names[i]}: {note}")
+    if len(w) < 16:
+        out.append(f"    others => (f1_first => {u(1)}, f1_last => {u(0)}, f2_first => {u(1)}, f2_last => {u(0)})")
+    else:
+        out[-1] = out[-1].replace("), --", ")  --", 1)
+    out.append("  );")
+    return "\n".join(out) + "\n"
+
+
+AW_RENDERERS = {"vhdl_avid_window": r_vhdl_avid_window}
+
+def r_cpp_adv7513_half_width(h: dict) -> str:
+    rows = sorted(h["timings"], key=lambda t: t["half_rate"])
+    out = [f"    static constexpr adv7513_half_width_timing k_adv7513_half_width_timings[{len(rows)}] = {{"]
+    for t in rows:
+        a = t["adv7513"]
+        de, sync = adv_bytes(a)
+        de_s = ", ".join(f"{{0x{addr:02X}, 0x{v:02X}}}" for addr, v in zip(range(0x35, 0x3B), de))
+        sync_s = ", ".join(f"0x{v:02X}" for v in sync)
+        out.append(f"        // half_rate {t['half_rate']}: {t['ui_name']}, sent as VIC {a['vic']}")
+        out.append(f"        {{{a['vic']}, {{{{{de_s}}},")
+        out.append(f"             {{{sync_s}}}}}}},")
+    out.append("    };")
+    return "\n".join(out) + "\n"
+
+
+def r_py_half_width_timings(h: dict) -> str:
+    """vmtest: the three half-width rasters, apart from TIMINGS (they share timing id 0xF, and the firmware
+    reports their clock timing, so the 15-timing sweeps must not iterate them)."""
+    out = ["HALF_WIDTH_TIMINGS: tuple[HalfWidthTiming, ...] = (",
+           "    #               name           firmware      rate  setting  clock timing  h_tot  v_tot  h_act  v_act  h_fp  hs  v_fp  vs  pclk"]
+    for t in sorted(h["timings"], key=lambda t: t["half_rate"]):
+        r = t["raster"]
+        num, den = t["pixel_clock"]["num"], t["pixel_clock"]["den"]
+        mhz = num / 1e6 if den == 1 else num / 1000 / 1e6
+        mhz_s = f'_mhz("{mhz:g}")' + (" * _F1001" if den != 1 else "")
+        clock = {0: "1080p30", 1: "1080p29.97", 2: "1080p25"}[t["half_rate"]]
+        out.append("    HalfWidthTiming(" + f'"{t["name"]}",'.ljust(15) + f'"{t["shell_name"]}",'.ljust(14)
+                   + f"{t['half_rate']}, {15 + t['half_rate']:>2}, " + f'"{clock}",'.ljust(14)
+                   + f"{r['h_total']:>5}, {r['v_total']:>5}, {r['h_active']:>5}, {r['v_active']:>5}, {r['h_front']:>4}, "
+                   + f"{r['hs_width']:>3}, {r['v_front']:>3}, {r['vs_lines']:>3}, {mhz_s}),")
+    out.append(")")
+    return "\n".join(out) + "\n"
+
+
+HALF_RENDERERS = {"vhdl_half_width_constants": r_vhdl_half_width_constants,
+                  "vhdl_half_width_sync_configs": r_vhdl_half_width_sync_configs,
+                  "abi_half_width": r_abi_half_width,
+                  "cpp_adv7513_half_width": r_cpp_adv7513_half_width,
+                  "py_half_width_timings": r_py_half_width_timings}
+
+RENDERERS = {name[2:]: fn for name, fn in globals().items()
+             if name.startswith("r_") and name[2:] not in HALF_RENDERERS and name[2:] not in AW_RENDERERS}
 
 
 # --------------------------------------------------------------------------- region I/O
@@ -314,13 +553,21 @@ def marker_re(prefix: str, section: str) -> re.Pattern:
 def render_region(section: str, data: dict, digest: str, prefix: str, indent: str) -> tuple[str, str, str]:
     begin = f"{indent}{prefix} BEGIN GENERATED video-timings:{section} yaml-sha256:{digest}\n"
     end = f"{indent}{prefix} END GENERATED video-timings:{section}"
-    return begin, RENDERERS[section](data), end
+    fn = HALF_RENDERERS.get(section) or AW_RENDERERS.get(section) or RENDERERS[section]
+    return begin, fn(data), end
 
 
 def process(write: bool) -> int:
     data, digest = load()
+    jobs = [(section, path, prefix, data, digest) for section, (path, prefix) in TARGETS.items()]
+    if HALF_YAML_PATH.exists():
+        half, half_digest = load_half()
+        jobs += [(section, path, prefix, half, half_digest) for section, (path, prefix) in HALF_TARGETS.items()]
+    if AW_YAML_PATH.exists():
+        aw, aw_digest = load_aw()
+        jobs += [(section, path, prefix, aw, aw_digest) for section, (path, prefix) in AW_TARGETS.items()]
     stale: list[str] = []
-    for section, (path, prefix) in TARGETS.items():
+    for section, path, prefix, data, digest in jobs:
         text = path.read_text(encoding="utf-8")
         crlf = "\r\n" in text
         text_lf = text.replace("\r\n", "\n")
@@ -338,7 +585,7 @@ def process(write: bool) -> int:
         for s in stale:
             print(("regenerated " if write else "STALE ") + s)
         return 0 if write else 1
-    print(f"video-timings: {len(TARGETS)} regions match yaml-sha256:{digest}")
+    print(f"video-timings: {len(jobs)} regions match their yaml-sha256")
     return 0
 
 
@@ -347,11 +594,16 @@ def main(argv: list[str] | None = None) -> int:
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--write", action="store_true", help="regenerate every marked region in place")
     g.add_argument("--check", action="store_true", help="fail if any region is missing, stale or hand-edited")
-    g.add_argument("--print", metavar="SECTION", choices=sorted(RENDERERS), help="print one rendered section")
+    g.add_argument("--print", metavar="SECTION", choices=sorted([*RENDERERS, *HALF_RENDERERS, *AW_RENDERERS]),
+                   help="print one rendered section")
     args = ap.parse_args(argv)
     if args.print:
-        data, _ = load()
-        sys.stdout.write(RENDERERS[args.print](data))
+        if args.print in HALF_RENDERERS:
+            sys.stdout.write(HALF_RENDERERS[args.print](load_half()[0]))
+        elif args.print in AW_RENDERERS:
+            sys.stdout.write(AW_RENDERERS[args.print](load_aw()[0]))
+        else:
+            sys.stdout.write(RENDERERS[args.print](load()[0]))
         return 0
     return process(write=args.write)
 

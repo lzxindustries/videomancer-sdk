@@ -293,7 +293,7 @@
         },
         "supported_timings": {
           "type": "array",
-          "description": "List of supported video timing standards. When omitted or empty, the program supports all timings. Each entry is a 4-bit video_timing_id name. The firmware uses this to reject loading a program when the current video timing is not in the list.",
+          "description": "List of supported video timing standards. When omitted or empty, the program supports all timings. Each entry is a 4-bit video_timing_id name. The firmware uses this to reject loading a program when the current video timing is not in the list. Half-width 1080p50 / 59.94 / 60 (timing 0xF, ABI 1.1) is not listed: every program that runs any HD timing runs it, once built with an SDK that has the half-width core.",
           "items": {
             "type": "string",
             "enum": [

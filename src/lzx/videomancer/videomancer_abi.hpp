@@ -63,7 +63,7 @@ namespace videomancer_abi_v1_0
     /// @brief Video timing mode IDs
     enum class video_timing_id : uint8_t
     {
-        // BEGIN GENERATED video-timings:abi_timing_id_enum yaml-sha256:4f5d7862d543
+        // BEGIN GENERATED video-timings:abi_timing_id_enum yaml-sha256:f1d0f5c8bce0
         ntsc         = 0x0,  // 480i59.94 NTSC
         _1080i50     = 0x1,  // 1080i 50 Hz
         _1080i5994   = 0x2,  // 1080i 59.94 Hz
@@ -79,7 +79,8 @@ namespace videomancer_abi_v1_0
         _576p        = 0xC,  // 576p 50 Hz
         _1080p2997   = 0xD,  // 1080p 29.97 Hz
         _720p60      = 0xE,  // 720p 60 Hz
-        reserved     = 0xF   // Reserved
+        _1080p_half  = 0xF,  // 1080p half-width (960 active, 50 / 59.94 / 60 Hz, rate in bits 5:4)
+        reserved     = 0xF   // ABI 1.0 name of 0xF, kept for source compatibility
         // END GENERATED video-timings:abi_timing_id_enum
     };
 
@@ -90,7 +91,7 @@ namespace videomancer_abi_v1_0
     /// @details Names match the TOML `supported_timings` array values.
     inline const char* video_timing_id_to_string(video_timing_id id) {
         switch (id) {
-            // BEGIN GENERATED video-timings:abi_timing_id_to_string yaml-sha256:4f5d7862d543
+            // BEGIN GENERATED video-timings:abi_timing_id_to_string yaml-sha256:f1d0f5c8bce0
             case video_timing_id::ntsc:        return "ntsc";
             case video_timing_id::_1080i50:    return "1080i50";
             case video_timing_id::_1080i5994:  return "1080i5994";
@@ -106,6 +107,7 @@ namespace videomancer_abi_v1_0
             case video_timing_id::_576p:       return "576p";
             case video_timing_id::_1080p2997:  return "1080p2997";
             case video_timing_id::_720p60:     return "720p60";
+            case video_timing_id::_1080p_half: return "1080p_half";
             default:                           return "reserved";
             // END GENERATED video-timings:abi_timing_id_to_string
         }
@@ -161,7 +163,7 @@ namespace videomancer_abi_v1_0
     ///          Entry 15 is reserved (all zeros).
     ///          Matches C_VIDEO_SYNC_CONFIG_ARRAY in video_sync_pkg.vhd.
     constexpr video_timing_config video_timing_configs[16] = {
-        // BEGIN GENERATED video-timings:abi_timing_configs yaml-sha256:4f5d7862d543
+        // BEGIN GENERATED video-timings:abi_timing_configs yaml-sha256:f1d0f5c8bce0
         // Index 0: C_NTSC — 480i 59.94 Hz
         { 720, 480, 858, 525, true, 0 },
         // Index 1: C_1080I50 — 1080i 50 Hz
@@ -192,10 +194,36 @@ namespace videomancer_abi_v1_0
         { 1920, 1080, 2200, 1125, false, 2 },
         // Index 14: C_720P60 — 720p 60 Hz
         { 1280, 720, 1650, 750, false, 2 },
-        // Index 15: Reserved
-        { 0, 0, 0, 0, false, 0 },
+        // Index 15: C_1080P_HALF — 1080p half-width, 960 x 1080, 50 / 59.94 / 60 Hz
+        // (clocks_per_line is the 60 / 59.94 Hz line; see half_width_timing_configs)
+        { 960, 1080, 1100, 1125, false, 2 },
         // END GENERATED video-timings:abi_timing_configs
     };
+
+    /// @brief Half-width 1080p50 / 59.94 / 60 (ABI 1.1, 2026-12-17).
+    /// @details Timing id 0xF (`_1080p_half`, ABI 1.0 `reserved`) is one raster
+    ///          for programs: 960 x 1080 progressive, 1125 lines, at 74.25 MHz
+    ///          (or 74.25 / 1.001). Register 0x08 bits [5:4] carry the rate
+    ///          (`half_rate`), which only the core reads. Every program runs
+    ///          0xF (no opt-in): the firmware selects it for any HD program
+    ///          whose hd_standalone bitstream has the TOC flag
+    ///          `half_width_core` (see vmprog_format.hpp).
+    // BEGIN GENERATED video-timings:abi_half_width yaml-sha256:302fd43878c0
+    constexpr uint8_t timing_id_1080p_half = 0xF;
+    constexpr uint8_t half_rate_shift = 4;   ///< registers_in(8)(5 downto 4)
+    constexpr uint16_t half_rate_mask = 0x0030;
+    enum class half_rate : uint8_t
+    {
+        _60     = 0,  // 1080p60 (half-width)
+        _5994   = 1,  // 1080p59.94 (half-width)
+        _50     = 2,  // 1080p50 (half-width)
+    };
+    constexpr video_timing_config half_width_timing_configs[3] = {
+        { 960, 1080, 1100, 1125, false, 2 },  // 1080p60 (half-width)
+        { 960, 1080, 1100, 1125, false, 2 },  // 1080p59.94 (half-width)
+        { 960, 1080, 1320, 1125, false, 2 },  // 1080p50 (half-width)
+    };
+    // END GENERATED video-timings:abi_half_width
 
     /// @brief Look up the video timing configuration for a timing ID.
     /// @param id A video_timing_id enum value.

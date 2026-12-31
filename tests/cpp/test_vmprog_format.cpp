@@ -1008,9 +1008,9 @@ bool test_timing_id_to_mask() {
         std::cerr << "FAILED: timing_id_to_mask - 720p60 (0xE)" << std::endl;
         return false;
     }
-    // Reserved timing ID 15 returns 0
+    // Timing ID 15 (half-width 1080p, ABI 1.1) has no supported_timings bit
     if (timing_id_to_mask(0xF) != 0x0000) {
-        std::cerr << "FAILED: timing_id_to_mask - reserved (0xF) should be 0" << std::endl;
+        std::cerr << "FAILED: timing_id_to_mask - 0xF should be 0 (no opt-in bit)" << std::endl;
         return false;
     }
     // Out-of-range returns 0
@@ -1051,6 +1051,67 @@ bool test_is_timing_supported() {
     if (is_timing_supported(mask, 0xE)) {
         std::cerr << "FAILED: is_timing_supported - 720p60 should NOT be supported" << std::endl;
         return false;
+    }
+
+    // Half-width 1080p (0xF, ABI 1.1): no opt-in bit (Lars, 2026-12-17).
+    // Every program runs it when its hd_standalone bitstream was built with
+    // the half-width core (TOC flag half_width_core) and it runs HD at all.
+    // Old packages (no flag, and the two-argument form) never run 0xF.
+    if (is_timing_supported(0x0000, 0xF) || is_timing_supported(0x0000, 0xF, false) ||
+        is_timing_supported(0x7FFF, 0xF, false)) {
+        std::cerr << "FAILED: is_timing_supported - 0xF needs a half-width core" << std::endl;
+        return false;
+    }
+    // Half-width core: all timings (0), any HD subset, or every bit run 0xF.
+    if (!is_timing_supported(0x0000, 0xF, true) || !is_timing_supported(0x0080, 0xF, true) ||
+        !is_timing_supported(0x4000, 0xF, true) || !is_timing_supported(0x7FFF, 0xF, true)) {
+        std::cerr << "FAILED: is_timing_supported - every HD program runs 0xF on a half-width core" << std::endl;
+        return false;
+    }
+    // An SD-only program has no HD bitstream, so no half-width.
+    if (is_timing_supported(mask, 0xF, true) || is_timing_supported(0x1111, 0xF, true)) {
+        std::cerr << "FAILED: is_timing_supported - SD-only program must not run 0xF" << std::endl;
+        return false;
+    }
+    // The 15 standard timings do not depend on the core flag.
+    if (!is_timing_supported(mask, 0x0, true) || is_timing_supported(mask, 0x7, true) ||
+        !is_timing_supported(0x0000, 0xE, true) || is_timing_supported(0x0000, 0x10, true)) {
+        std::cerr << "FAILED: is_timing_supported - standard timings with the core flag" << std::endl;
+        return false;
+    }
+    // The TOC flag: bit 1, independent of compression (bit 0).
+    {
+        vmprog_toc_entry_v1_0 e{};
+        e.flags = vmprog_toc_entry_flags_v1_0::none;
+        if (is_toc_entry_half_width_core(e)) {
+            std::cerr << "FAILED: is_toc_entry_half_width_core - none" << std::endl;
+            return false;
+        }
+        e.flags = vmprog_toc_entry_flags_v1_0::compressed_deflate;
+        if (is_toc_entry_half_width_core(e)) {
+            std::cerr << "FAILED: is_toc_entry_half_width_core - compressed only" << std::endl;
+            return false;
+        }
+        e.flags = static_cast<vmprog_toc_entry_flags_v1_0>(0x3u);
+        if (!is_toc_entry_half_width_core(e) || !is_toc_entry_compressed(e) ||
+            static_cast<uint32_t>(vmprog_toc_entry_flags_v1_0::half_width_core) != 0x2u) {
+            std::cerr << "FAILED: is_toc_entry_half_width_core - compressed + half-width" << std::endl;
+            return false;
+        }
+    }
+    // A flagged hd_standalone entry still validates (the TOC validator, old
+    // and new, checks no flag bits beyond compression).
+    {
+        vmprog_toc_entry_v1_0 e;
+        init_toc_entry(e);
+        e.type = vmprog_toc_entry_type_v1_0::bitstream_hd_standalone;
+        e.flags = vmprog_toc_entry_flags_v1_0::half_width_core;
+        e.offset = 100;
+        e.size = 50;
+        if (validate_vmprog_toc_entry_v1_0(e, 1024) != vmprog_validation_result::ok) {
+            std::cerr << "FAILED: half_width_core TOC entry should validate" << std::endl;
+            return false;
+        }
     }
 
     std::cout << "PASSED: is_timing_supported test" << std::endl;
@@ -1165,7 +1226,8 @@ bool test_validate_supported_timings_reserved_bit() {
     config.category_count = 1;
     safe_strncpy(config.description, "Test", sizeof(config.description));
 
-    // Bit 15 set => reserved_field_not_zero
+    // Bit 15 set => reserved_field_not_zero (it stays reserved in ABI 1.1:
+    // half-width 1080p has no opt-in bit)
     config.supported_timings = 0x8000;
     auto result = validate_vmprog_program_config_v1_0(config);
     if (result != vmprog_validation_result::reserved_field_not_zero) {

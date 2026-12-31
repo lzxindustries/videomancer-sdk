@@ -118,13 +118,13 @@ package video_sync_pkg is
   type t_video_sync_config_array is array (0 to C_VIDEO_TIMING_ID_COUNT - 1) of t_video_sync_config;
 
   constant C_VIDEO_SYNC_CONFIG_ARRAY : t_video_sync_config_array := (
-    -- BEGIN GENERATED video-timings:vhdl_sync_config_array yaml-sha256:4f5d7862d543
+    -- BEGIN GENERATED video-timings:vhdl_sync_config_array yaml-sha256:f1d0f5c8bce0
     0                        => -- C_NTSC
     (clocks_per_line         => to_unsigned(858, C_VIDEO_SYNC_DATA_WIDTH),
     lines_per_frame          => to_unsigned(525, C_VIDEO_SYNC_DATA_WIDTH),
     frame_width              => to_unsigned(720, C_VIDEO_SYNC_DATA_WIDTH),
     frame_height             => to_unsigned(480, C_VIDEO_SYNC_DATA_WIDTH),
-    h_front_porch            => to_unsigned(19, C_VIDEO_SYNC_DATA_WIDTH),
+    h_front_porch            => to_unsigned(16, C_VIDEO_SYNC_DATA_WIDTH),
     fsync_clks               => to_unsigned(329, C_VIDEO_SYNC_DATA_WIDTH),
     fsync_lines              => to_unsigned(12, C_VIDEO_SYNC_DATA_WIDTH),
     hsync_clks_0             => to_unsigned(64, C_VIDEO_SYNC_DATA_WIDTH),
@@ -890,4 +890,265 @@ package video_sync_pkg is
     -- END GENERATED video-timings:vhdl_sync_config_array
   );
 
+  -- Half-width 1080p (timing id C_1080P_HALF), one entry per t_half_rate.
+  -- BEGIN GENERATED video-timings:vhdl_half_width_sync_configs yaml-sha256:302fd43878c0
+  type t_video_sync_config_half_array is array (0 to 3) of t_video_sync_config;
+
+  constant C_VIDEO_SYNC_CONFIG_HALF : t_video_sync_config_half_array := (
+    0                        => -- C_HALF_RATE_60 (1080p60h)
+    (clocks_per_line         => to_unsigned(1100, C_VIDEO_SYNC_DATA_WIDTH),
+    lines_per_frame          => to_unsigned(1125, C_VIDEO_SYNC_DATA_WIDTH),
+    frame_width              => to_unsigned(960, C_VIDEO_SYNC_DATA_WIDTH),
+    frame_height             => to_unsigned(1080, C_VIDEO_SYNC_DATA_WIDTH),
+    h_front_porch            => to_unsigned(44, C_VIDEO_SYNC_DATA_WIDTH),
+    fsync_clks               => to_unsigned(1058, C_VIDEO_SYNC_DATA_WIDTH),
+    fsync_lines              => to_unsigned(4, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_0             => to_unsigned(23, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_1             => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_b_0           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_b_1           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_clks_0             => to_unsigned(1079, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_clks_1             => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_a_clks_1        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_a_clks_0        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_b_clks_1        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_b_clks_0        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_clks_1       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_lines_1      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_clks_0       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_lines_0      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_clks_1       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_lines_1      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_clks_0       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_lines_0      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_a_clks_1 => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_a_clks_0 => to_unsigned(67, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_b_clks_1 => to_unsigned(1057, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_b_clks_0 => to_unsigned(1079, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_c_clks_1 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_c_clks_0 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_d_clks_1 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_d_clks_0 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_clks_1           => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_lines_1          => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_clks_0           => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_lines_0          => to_unsigned(6, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_clks_1           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_lines_1          => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_clks_0           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_lines_0          => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    trisync_en               => '1',
+    hramp_increment          => to_unsigned(68, C_VIDEO_SYNC_ACCUMULATOR_WIDTH),
+    vramp_increment          => to_unsigned(60, C_VIDEO_SYNC_ACCUMULATOR_WIDTH),
+    top_field_first          => '1',
+    is_interlaced            => '0'
+    ),
+    1                        => -- C_HALF_RATE_5994 (1080p59.94h)
+    (clocks_per_line         => to_unsigned(1100, C_VIDEO_SYNC_DATA_WIDTH),
+    lines_per_frame          => to_unsigned(1125, C_VIDEO_SYNC_DATA_WIDTH),
+    frame_width              => to_unsigned(960, C_VIDEO_SYNC_DATA_WIDTH),
+    frame_height             => to_unsigned(1080, C_VIDEO_SYNC_DATA_WIDTH),
+    h_front_porch            => to_unsigned(44, C_VIDEO_SYNC_DATA_WIDTH),
+    fsync_clks               => to_unsigned(1058, C_VIDEO_SYNC_DATA_WIDTH),
+    fsync_lines              => to_unsigned(4, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_0             => to_unsigned(23, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_1             => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_b_0           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_b_1           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_clks_0             => to_unsigned(1079, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_clks_1             => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_a_clks_1        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_a_clks_0        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_b_clks_1        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_b_clks_0        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_clks_1       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_lines_1      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_clks_0       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_lines_0      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_clks_1       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_lines_1      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_clks_0       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_lines_0      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_a_clks_1 => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_a_clks_0 => to_unsigned(67, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_b_clks_1 => to_unsigned(1057, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_b_clks_0 => to_unsigned(1079, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_c_clks_1 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_c_clks_0 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_d_clks_1 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_d_clks_0 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_clks_1           => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_lines_1          => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_clks_0           => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_lines_0          => to_unsigned(6, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_clks_1           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_lines_1          => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_clks_0           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_lines_0          => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    trisync_en               => '1',
+    hramp_increment          => to_unsigned(68, C_VIDEO_SYNC_ACCUMULATOR_WIDTH),
+    vramp_increment          => to_unsigned(60, C_VIDEO_SYNC_ACCUMULATOR_WIDTH),
+    top_field_first          => '1',
+    is_interlaced            => '0'
+    ),
+    2                        => -- C_HALF_RATE_50 (1080p50h)
+    (clocks_per_line         => to_unsigned(1320, C_VIDEO_SYNC_DATA_WIDTH),
+    lines_per_frame          => to_unsigned(1125, C_VIDEO_SYNC_DATA_WIDTH),
+    frame_width              => to_unsigned(960, C_VIDEO_SYNC_DATA_WIDTH),
+    frame_height             => to_unsigned(1080, C_VIDEO_SYNC_DATA_WIDTH),
+    h_front_porch            => to_unsigned(264, C_VIDEO_SYNC_DATA_WIDTH),
+    fsync_clks               => to_unsigned(1278, C_VIDEO_SYNC_DATA_WIDTH),
+    fsync_lines              => to_unsigned(4, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_0             => to_unsigned(23, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_1             => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_b_0           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_b_1           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_clks_0             => to_unsigned(1299, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_clks_1             => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_a_clks_1        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_a_clks_0        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_b_clks_1        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_b_clks_0        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_clks_1       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_lines_1      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_clks_0       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_lines_0      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_clks_1       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_lines_1      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_clks_0       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_lines_0      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_a_clks_1 => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_a_clks_0 => to_unsigned(67, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_b_clks_1 => to_unsigned(1058, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_b_clks_0 => to_unsigned(1299, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_c_clks_1 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_c_clks_0 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_d_clks_1 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_d_clks_0 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_clks_1           => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_lines_1          => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_clks_0           => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_lines_0          => to_unsigned(6, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_clks_1           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_lines_1          => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_clks_0           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_lines_0          => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    trisync_en               => '1',
+    hramp_increment          => to_unsigned(68, C_VIDEO_SYNC_ACCUMULATOR_WIDTH),
+    vramp_increment          => to_unsigned(60, C_VIDEO_SYNC_ACCUMULATOR_WIDTH),
+    top_field_first          => '1',
+    is_interlaced            => '0'
+    ),
+    others                   => -- unused rate code: the 60 Hz line
+    (clocks_per_line         => to_unsigned(1100, C_VIDEO_SYNC_DATA_WIDTH),
+    lines_per_frame          => to_unsigned(1125, C_VIDEO_SYNC_DATA_WIDTH),
+    frame_width              => to_unsigned(960, C_VIDEO_SYNC_DATA_WIDTH),
+    frame_height             => to_unsigned(1080, C_VIDEO_SYNC_DATA_WIDTH),
+    h_front_porch            => to_unsigned(44, C_VIDEO_SYNC_DATA_WIDTH),
+    fsync_clks               => to_unsigned(1058, C_VIDEO_SYNC_DATA_WIDTH),
+    fsync_lines              => to_unsigned(4, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_0             => to_unsigned(23, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_1             => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_b_0           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    hsync_clks_b_1           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_clks_0             => to_unsigned(1079, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_clks_1             => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_a_clks_1        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_a_clks_0        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_b_clks_1        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_2x_b_clks_0        => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_clks_1       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_lines_1      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_clks_0       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_a_lines_0      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_clks_1       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_lines_1      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_clks_0       => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    eq_pulses_b_lines_0      => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_a_clks_1 => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_a_clks_0 => to_unsigned(67, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_b_clks_1 => to_unsigned(1057, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_b_clks_0 => to_unsigned(1079, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_c_clks_1 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_c_clks_0 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_d_clks_1 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    csync_serration_d_clks_0 => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_clks_1           => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_lines_1          => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_clks_0           => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_a_lines_0          => to_unsigned(6, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_clks_1           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_lines_1          => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_clks_0           => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    vsync_b_lines_0          => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH),
+    trisync_en               => '1',
+    hramp_increment          => to_unsigned(68, C_VIDEO_SYNC_ACCUMULATOR_WIDTH),
+    vramp_increment          => to_unsigned(60, C_VIDEO_SYNC_ACCUMULATOR_WIDTH),
+    top_field_first          => '1',
+    is_interlaced            => '0'
+    )
+  );
+  -- END GENERATED video-timings:vhdl_half_width_sync_configs
+
+  -- Active-video window (ramp origin on active video, Lars 2026-12-17):
+  -- AVID opens on each field's first active line per BT.656 / BT.1358 /
+  -- ST 296 / ST 274 instead of after V blanking lumped at the top of the
+  -- field. From config/video_active_window.yaml.
+  -- BEGIN GENERATED video-timings:vhdl_avid_window yaml-sha256:8d1188fbb9e1
+  -- AVID opens on f1_first..f1_last and f2_first..f2_last of the generator's
+  -- line counter (f2 empty when progressive): each field's first active line.
+  type t_video_avid_window is record
+    f1_first : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0);
+    f1_last  : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0);
+    f2_first : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0);
+    f2_last  : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0);
+  end record;
+  type t_video_avid_window_array is array (0 to 15) of t_video_avid_window;
+
+  constant C_VIDEO_AVID_WINDOW_ARRAY : t_video_avid_window_array := (
+    0  => (f1_first => to_unsigned(21, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(260, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(283, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(522, C_VIDEO_SYNC_DATA_WIDTH)), -- C_NTSC: 525i SMPTE 170M / BT.656: first active line 21 / 283
+    1  => (f1_first => to_unsigned(21, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(560, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(584, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(1123, C_VIDEO_SYNC_DATA_WIDTH)), -- C_1080I50: 1080i ST 274: first active line 21 / 584
+    2  => (f1_first => to_unsigned(21, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(560, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(584, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(1123, C_VIDEO_SYNC_DATA_WIDTH)), -- C_1080I5994: 1080i ST 274: first active line 21 / 584
+    3  => (f1_first => to_unsigned(42, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(1121, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH)), -- C_1080P24: 1080p ST 274: first active line 42
+    4  => (f1_first => to_unsigned(43, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(522, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH)), -- C_480P: 525p BT.1358: first active line 43
+    5  => (f1_first => to_unsigned(26, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(745, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH)), -- C_720P50: 720p ST 296: first active line 26
+    6  => (f1_first => to_unsigned(26, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(745, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH)), -- C_720P5994: 720p ST 296: first active line 26
+    7  => (f1_first => to_unsigned(42, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(1121, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH)), -- C_1080P30: 1080p ST 274: first active line 42
+    8  => (f1_first => to_unsigned(23, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(310, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(336, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(623, C_VIDEO_SYNC_DATA_WIDTH)), -- C_PAL: 625i BT.656: first active line 23 / 336
+    9  => (f1_first => to_unsigned(42, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(1121, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH)), -- C_1080P2398: 1080p ST 274: first active line 42
+    10 => (f1_first => to_unsigned(21, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(560, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(584, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(1123, C_VIDEO_SYNC_DATA_WIDTH)), -- C_1080I60: 1080i ST 274: first active line 21 / 584
+    11 => (f1_first => to_unsigned(42, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(1121, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH)), -- C_1080P25: 1080p ST 274: first active line 42
+    12 => (f1_first => to_unsigned(50, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(625, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH)), -- C_576P: 625p BT.1358: first active line 45 (counter = line + 5)
+    13 => (f1_first => to_unsigned(42, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(1121, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH)), -- C_1080P2997: 1080p ST 274: first active line 42
+    14 => (f1_first => to_unsigned(26, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(745, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH)), -- C_720P60: 720p ST 296: first active line 26
+    15 => (f1_first => to_unsigned(42, C_VIDEO_SYNC_DATA_WIDTH), f1_last => to_unsigned(1121, C_VIDEO_SYNC_DATA_WIDTH), f2_first => to_unsigned(1, C_VIDEO_SYNC_DATA_WIDTH), f2_last => to_unsigned(0, C_VIDEO_SYNC_DATA_WIDTH))  -- C_1080P_HALF: 1080p ST 274: first active line 42
+  );
+  -- END GENERATED video-timings:vhdl_avid_window
+
+  -- The generator's config for a timing id. With half_width false this is
+  -- C_VIDEO_SYNC_CONFIG_ARRAY(timing) and nothing else (the 15 timings and
+  -- the bitstreams without C_ENABLE_HALF_WIDTH are unchanged); with it true,
+  -- id C_1080P_HALF takes C_VIDEO_SYNC_CONFIG_HALF(half_rate).
+  function sync_config(
+    timing     : t_video_timing_id;
+    half_rate  : t_half_rate;
+    half_width : boolean
+  ) return t_video_sync_config;
+
 end package;
+
+package body video_sync_pkg is
+
+  function sync_config(
+    timing     : t_video_timing_id;
+    half_rate  : t_half_rate;
+    half_width : boolean
+  ) return t_video_sync_config is
+  begin
+    if half_width and timing = C_1080P_HALF then
+      return C_VIDEO_SYNC_CONFIG_HALF(to_integer(unsigned(half_rate)));
+    end if;
+    return C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(timing)));
+  end function;
+
+end package body video_sync_pkg;

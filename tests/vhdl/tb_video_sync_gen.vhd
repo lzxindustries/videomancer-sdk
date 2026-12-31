@@ -158,12 +158,18 @@ begin
       clk_wait(C_CONFIG_SETTLE);
     end procedure;
 
-    -- Trigger frame sync via ref_vsync falling edge (progressive mode)
+    -- Trigger frame sync via ref_vsync falling edge (progressive mode).
+    -- Returns once the seeded count shows at the outputs: edge 1 loads the
+    -- fsync seed into the counters, edge 2 copies it to the phase-advance
+    -- stage (eff_counters), edge 3 registers hsync / vsync / trisync.
+    -- (The bench returned after edge 2 until 2026-12-17, from before
+    -- eff_counters existed, so six tests sampled hsync one clock early.)
     procedure trigger_vsync_fsync is
     begin
       ref_vsync <= '0';
       wait until rising_edge(clk);
       ref_vsync <= '1';
+      wait until rising_edge(clk);
       wait until rising_edge(clk);
       wait for 1 ns;
     end procedure;

@@ -87,6 +87,12 @@ will reject the load with a `timing_not_supported` error.
 | `1080p2997` | 1080p | 1920×1080 | 29.97 Hz | HD progressive |
 | `1080p30` | 1080p | 1920×1080 | 30 Hz | HD progressive |
 
+Half-width 1080p50 / 59.94 / 60 (timing 0xF, 960×1080, ABI 1.1) has no entry
+here and no opt-in: every program that runs any HD timing (the field omitted,
+or any HD name listed) also runs half-width, once it is built with an SDK that
+has the half-width core. Size the picture from AVID, not from a fixed 1280 or
+1920, so the 960-pixel line works.
+
 **Common patterns:**
 
 ```toml

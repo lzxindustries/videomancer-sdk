@@ -1,0 +1,39 @@
+schema: 1
+title: Videomancer active-video window (AVID) of the FPGA sync generator
+description: 'Where the FPGA sync generator opens AVID (active video), so that every ramp a program builds from AVID
+  starts at the first active line (of each field when interlaced). Kept apart from video_timings.yaml so the 15
+  timings and every region generated from them (including vmtest/timings.py) stay byte-identical; gen_video_timings.py
+  renders this file into its own region of video_sync_pkg.vhd (yaml-sha256 of this file). Inventory:
+  operations/coordination/projects/gen3_single_board_redesign/ramp-origin-active-video-2026-12-17.md.'
+decisions:
+- 'RO1 2026-12-17 (Lars): every ramp generator''s V ramp starts at the first active line, of each field when
+  interlaced, in every format. Before this the generator lumped all V blanking at the top of each field, so AVID
+  opened 1-5 lines late (525i 23 / 285, 625i 25 / 337, 480p 46, 720p 31, 1080i 23 / 585, 1080p 46).'
+- 'RO2 2026-12-17: AVID keeps its line count (v_active, half of it per field when interlaced), so programs that size
+  themselves from AVID see the same raster; only its first line moves.'
+- 'RO3 2026-12-17: H. The generator registered AVID in two stages and HSYNC in one, so AVID opened one clock late
+  in every format; it is now one stage, and the first active sample is (h_total - h_active - h_front) clocks after
+  the HSYNC leading edge: 0H, the tri-level zero crossing or the Sync Out jack''s sync edge. That is the standard
+  0H-to-active distance (BT.656 625i 132, BT.1358 122 / 132, ST 296 260, ST 274 192) everywhere except 525i.'
+- 'RO4 2026-12-17 (Lars, decided): 525i opens AVID 122 clocks after HSYNC (0H), per BT.656. Until then it opened at
+  119, CEA-861''s 480i (h_front 19), which put the NTSC ramp 3 samples early against the Sync Out jack. video_timings.yaml
+  now has h_front 16, and the ADV7513 DE generator moved with it (hsync_placement 16, hsync_delay 121), so HDMI
+  still opens DE on the first active sample. vmtest timings.py is regenerated. Bench: scope the ADV7393 CVBS 0H
+  against Sync Out and the HDMI picture edge.'
+notes:
+- 'first_active lists the standard''s first active line of each field (one entry when progressive), in the
+  standard''s own line numbers: SMPTE 170M 525i (21 / 283, the inventory''s choice over BT.656''s V bit at 20),
+  BT.656 625i (23 / 336), BT.1358 525p (43) and 625p (45), ST 296 (26), ST 274 1080i (21 / 584) and 1080p (42).'
+- 'vsync_line is the standard line on which that standard''s field-1 V sync starts. The generator''s line counter
+  is aligned to it through sync_gen.vsync_a_lines_1, so counter line = standard line + (vsync_a_lines_1 -
+  vsync_line). 576p is the one format whose counter is offset (V sync on counter line 6, standard line 1), so its
+  AVID opens on counter line 50, which it already did.'
+- 'The half-width 1080p timings (id 15) use the 1080p row: their V timing is real 1080p.'
+standards:
+- {key: 525i, ids: [0], vsync_line: 4, first_active: [21, 283], ref: 'SMPTE 170M / BT.656'}
+- {key: 625i, ids: [8], vsync_line: 1, first_active: [23, 336], ref: 'BT.656'}
+- {key: 525p, ids: [4], vsync_line: 7, first_active: [43], ref: 'BT.1358'}
+- {key: 625p, ids: [12], vsync_line: 1, first_active: [45], ref: 'BT.1358'}
+- {key: 720p, ids: [14, 6, 5], vsync_line: 1, first_active: [26], ref: 'ST 296'}
+- {key: 1080i, ids: [10, 2, 1], vsync_line: 1, first_active: [21, 584], ref: 'ST 274'}
+- {key: 1080p, ids: [7, 13, 11, 3, 9, 15], vsync_line: 1, first_active: [42], ref: 'ST 274'}

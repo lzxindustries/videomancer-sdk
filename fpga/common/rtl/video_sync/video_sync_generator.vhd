@@ -40,6 +40,11 @@
 --   high, which left 1080i free-running against the reference; SD
 --   bitstreams keep the detector path (generic false) unchanged.
 --
+--   When G_HALF_WIDTH is true, timing C_1080P_HALF (0xF) takes its config
+--   from C_VIDEO_SYNC_CONFIG_HALF(half_rate): half-width 1080p50 / 59.94 / 60
+--   (ABI 1.1). When false, half_rate is ignored and the 15 timings elaborate
+--   exactly as before.
+--
 --   When G_PHASE_ADVANCE is true, horizontal compares use v_eff_clks
 --   (counter - phase_advance_clks modulo line length) and line-gated
 --   compares use v_eff_lines (counter_lines - 1 on borrow) so every
@@ -72,7 +77,8 @@ entity video_sync_generator is
   generic (
     G_LOCK_TO_REF      : boolean := true;
     G_PHASE_ADVANCE    : boolean := false;
-    G_FIELD_FROM_HSYNC : boolean := false
+    G_FIELD_FROM_HSYNC : boolean := false;
+    G_HALF_WIDTH       : boolean := false
   );
   port (
     clk                : in std_logic;
@@ -80,6 +86,7 @@ entity video_sync_generator is
     ref_vsync          : in std_logic;
     ref_field_n        : in std_logic;
     timing             : in std_logic_vector(3 downto 0);
+    half_rate          : in std_logic_vector(1 downto 0) := (others => '0');
     phase_advance_clks : in unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
     trisync_p          : out std_logic;
     trisync_n          : out std_logic;
@@ -103,6 +110,8 @@ architecture rtl of video_sync_generator is
   signal s_ref_fsync                : std_logic := '0';
   signal s_trisync_en               : std_logic := '0';
   signal s_timing                   : t_video_timing_id := (others => '0');
+  signal s_half_rate                : t_half_rate := (others => '0');
+  signal s_half_rate_d              : t_half_rate := (others => '0');
   signal s_is_interlaced            : std_logic := '0';
   signal s_fsync_clks               : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal s_fsync_lines              : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
@@ -146,11 +155,12 @@ architecture rtl of video_sync_generator is
   signal s_frame_height             : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal s_h_active_start           : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal s_h_active_end             : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
-  signal s_v_active_start           : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
-  -- Interlaced only: the second field's vertical blanking in per-frame
-  -- line-counter terms, (s_v_field2_blank_start, s_v_field2_blank_end].
-  signal s_v_field2_blank_start     : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
-  signal s_v_field2_blank_end       : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
+  -- Active lines of each field in line-counter terms, [first, last]
+  -- (C_VIDEO_AVID_WINDOW_ARRAY; field 2 empty when progressive).
+  signal s_v_f1_first               : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
+  signal s_v_f1_last                : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
+  signal s_v_f2_first               : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
+  signal s_v_f2_last                : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal s_counter_clks             : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal s_counter_lines            : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal s_trisync_p                : std_logic := '0';
@@ -162,7 +172,6 @@ architecture rtl of video_sync_generator is
   signal s_eq_pulses                : std_logic := '0';
   signal s_csync_serration          : std_logic := '0';
   signal s_vsync                    : std_logic := '0';
-  signal s_avid_h                   : std_logic := '0';
   signal s_avid_v                   : std_logic := '0';
   signal s_avid                     : std_logic := '0';
   -- Timing-id change detector. When firmware switches the video standard
@@ -245,11 +254,14 @@ begin
   begin
     if rising_edge(clk) then
       s_timing                   <= t_video_timing_id(timing);
-      s_is_interlaced            <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).is_interlaced;
-      s_clocks_per_line          <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).clocks_per_line;
-      s_lines_per_frame          <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).lines_per_frame;
-      s_frame_width              <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).frame_width;
-      s_frame_height             <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).frame_height;
+      if G_HALF_WIDTH then
+        s_half_rate              <= t_half_rate(half_rate);
+      end if;
+      s_is_interlaced            <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).is_interlaced;
+      s_clocks_per_line          <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).clocks_per_line;
+      s_lines_per_frame          <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).lines_per_frame;
+      s_frame_width              <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).frame_width;
+      s_frame_height             <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).frame_height;
       -- Right-align the active window inside each line at the SMPTE-
       -- correct sample position: subtract the per-format H front porch
       -- so the active region ends front_porch clocks before the next
@@ -258,9 +270,9 @@ begin
       -- active. Without this the active window slid right by
       -- exactly front_porch clocks, varying per video standard.
       s_h_active_start           <=
-        C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).clocks_per_line
-        - C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).frame_width
-        - C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).h_front_porch;
+        sync_config(s_timing, s_half_rate, G_HALF_WIDTH).clocks_per_line
+        - sync_config(s_timing, s_half_rate, G_HALF_WIDTH).frame_width
+        - sync_config(s_timing, s_half_rate, G_HALF_WIDTH).h_front_porch;
       -- Active window ends front_porch clocks before line wrap, giving
       -- AVID a width of exactly frame_width clocks.  Without this upper
       -- bound AVID would stay high until the line wraps, widening the
@@ -268,75 +280,55 @@ begin
       -- 720p60), which downstream auto-measuring programs would treat
       -- as a wider resolution and stretch their content off-screen.
       s_h_active_end             <=
-        C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).clocks_per_line
-        - C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).h_front_porch;
-      -- Vertical back-porch threshold: active video starts after this many
-      -- lines from the per-field (interlaced) or per-frame (progressive)
-      -- counter reset. Approximation collapses all V blanking to the start
-      -- of the field/frame, which blanks a few extra lines of the front
-      -- porch (already at blanking level in the source) but never crops
-      -- real active video from the top of the picture.
-      -- Interlaced: the line counter runs per frame, so the same threshold
-      -- must also blank the second field's vertical interval, which starts
-      -- half a frame in: lines in (lines_per_frame / 2, lines_per_frame / 2
-      -- + v_active_start] are blanked too (R9, 2026-09-27; before this AVID
-      -- stayed high from the field-2 V sync to the first active line).
-      if C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).is_interlaced = '1' then
-        s_v_active_start <= shift_right(
-          C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).lines_per_frame
-          - C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).frame_height, 1);
-        s_v_field2_blank_start <= shift_right(
-          C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).lines_per_frame, 1);
-        s_v_field2_blank_end <= shift_right(
-          C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).lines_per_frame, 1)
-          + shift_right(
-          C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).lines_per_frame
-          - C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).frame_height, 1);
-      else
-        s_v_active_start <=
-          C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).lines_per_frame
-          - C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).frame_height;
-        -- Progressive: no second field; an empty range never blanks.
-        s_v_field2_blank_start <= (others => '0');
-        s_v_field2_blank_end   <= (others => '0');
-      end if;
-      s_fsync_clks               <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).fsync_clks;
-      s_fsync_lines              <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).fsync_lines;
-      s_hsync_clks_0             <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).hsync_clks_0;
-      s_hsync_clks_1             <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).hsync_clks_1;
-      s_hsync_clks_b_1           <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).hsync_clks_b_1;
-      s_hsync_clks_b_0           <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).hsync_clks_b_0;
-      s_csync_clks_1             <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_clks_1;
-      s_csync_clks_0             <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_clks_0;
-      s_csync_2x_a_clks_1        <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_2x_a_clks_1;
-      s_csync_2x_a_clks_0        <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_2x_a_clks_0;
-      s_csync_2x_b_clks_1        <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_2x_b_clks_1;
-      s_csync_2x_b_clks_0        <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_2x_b_clks_0;
-      s_eq_pulses_a_clks_1       <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).eq_pulses_a_clks_1;
-      s_eq_pulses_a_lines_1      <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).eq_pulses_a_lines_1;
-      s_eq_pulses_a_clks_0       <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).eq_pulses_a_clks_0;
-      s_eq_pulses_a_lines_0      <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).eq_pulses_a_lines_0;
-      s_eq_pulses_b_clks_1       <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).eq_pulses_b_clks_1;
-      s_eq_pulses_b_lines_1      <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).eq_pulses_b_lines_1;
-      s_eq_pulses_b_clks_0       <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).eq_pulses_b_clks_0;
-      s_eq_pulses_b_lines_0      <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).eq_pulses_b_lines_0;
-      s_csync_serration_a_clks_1 <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_serration_a_clks_1;
-      s_csync_serration_a_clks_0 <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_serration_a_clks_0;
-      s_csync_serration_b_clks_1 <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_serration_b_clks_1;
-      s_csync_serration_b_clks_0 <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_serration_b_clks_0;
-      s_csync_serration_c_clks_1 <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_serration_c_clks_1;
-      s_csync_serration_c_clks_0 <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_serration_c_clks_0;
-      s_csync_serration_d_clks_1 <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_serration_d_clks_1;
-      s_csync_serration_d_clks_0 <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).csync_serration_d_clks_0;
-      s_vsync_a_clks_1           <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).vsync_a_clks_1;
-      s_vsync_a_lines_1          <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).vsync_a_lines_1;
-      s_vsync_a_clks_0           <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).vsync_a_clks_0;
-      s_vsync_a_lines_0          <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).vsync_a_lines_0;
-      s_vsync_b_clks_1           <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).vsync_b_clks_1;
-      s_vsync_b_lines_1          <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).vsync_b_lines_1;
-      s_vsync_b_clks_0           <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).vsync_b_clks_0;
-      s_vsync_b_lines_0          <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).vsync_b_lines_0;
-      s_trisync_en               <= C_VIDEO_SYNC_CONFIG_ARRAY(to_integer(unsigned(s_timing))).trisync_en;
+        sync_config(s_timing, s_half_rate, G_HALF_WIDTH).clocks_per_line
+        - sync_config(s_timing, s_half_rate, G_HALF_WIDTH).h_front_porch;
+      -- Vertical active window: each field's first active line from the
+      -- standard (BT.656 / BT.1358 / ST 296 / ST 274), so a V ramp built
+      -- from AVID starts at the first active line (Lars 2026-12-17). Until
+      -- then all V blanking was lumped at the top of each field (lines
+      -- above (lines_per_frame - frame_height) / 2 of the field), which
+      -- opened AVID 1-5 lines late. The line count is unchanged.
+      s_v_f1_first               <= C_VIDEO_AVID_WINDOW_ARRAY(to_integer(unsigned(s_timing))).f1_first;
+      s_v_f1_last                <= C_VIDEO_AVID_WINDOW_ARRAY(to_integer(unsigned(s_timing))).f1_last;
+      s_v_f2_first               <= C_VIDEO_AVID_WINDOW_ARRAY(to_integer(unsigned(s_timing))).f2_first;
+      s_v_f2_last                <= C_VIDEO_AVID_WINDOW_ARRAY(to_integer(unsigned(s_timing))).f2_last;
+      s_fsync_clks               <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).fsync_clks;
+      s_fsync_lines              <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).fsync_lines;
+      s_hsync_clks_0             <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).hsync_clks_0;
+      s_hsync_clks_1             <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).hsync_clks_1;
+      s_hsync_clks_b_1           <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).hsync_clks_b_1;
+      s_hsync_clks_b_0           <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).hsync_clks_b_0;
+      s_csync_clks_1             <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_clks_1;
+      s_csync_clks_0             <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_clks_0;
+      s_csync_2x_a_clks_1        <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_2x_a_clks_1;
+      s_csync_2x_a_clks_0        <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_2x_a_clks_0;
+      s_csync_2x_b_clks_1        <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_2x_b_clks_1;
+      s_csync_2x_b_clks_0        <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_2x_b_clks_0;
+      s_eq_pulses_a_clks_1       <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).eq_pulses_a_clks_1;
+      s_eq_pulses_a_lines_1      <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).eq_pulses_a_lines_1;
+      s_eq_pulses_a_clks_0       <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).eq_pulses_a_clks_0;
+      s_eq_pulses_a_lines_0      <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).eq_pulses_a_lines_0;
+      s_eq_pulses_b_clks_1       <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).eq_pulses_b_clks_1;
+      s_eq_pulses_b_lines_1      <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).eq_pulses_b_lines_1;
+      s_eq_pulses_b_clks_0       <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).eq_pulses_b_clks_0;
+      s_eq_pulses_b_lines_0      <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).eq_pulses_b_lines_0;
+      s_csync_serration_a_clks_1 <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_serration_a_clks_1;
+      s_csync_serration_a_clks_0 <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_serration_a_clks_0;
+      s_csync_serration_b_clks_1 <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_serration_b_clks_1;
+      s_csync_serration_b_clks_0 <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_serration_b_clks_0;
+      s_csync_serration_c_clks_1 <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_serration_c_clks_1;
+      s_csync_serration_c_clks_0 <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_serration_c_clks_0;
+      s_csync_serration_d_clks_1 <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_serration_d_clks_1;
+      s_csync_serration_d_clks_0 <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).csync_serration_d_clks_0;
+      s_vsync_a_clks_1           <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).vsync_a_clks_1;
+      s_vsync_a_lines_1          <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).vsync_a_lines_1;
+      s_vsync_a_clks_0           <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).vsync_a_clks_0;
+      s_vsync_a_lines_0          <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).vsync_a_lines_0;
+      s_vsync_b_clks_1           <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).vsync_b_clks_1;
+      s_vsync_b_lines_1          <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).vsync_b_lines_1;
+      s_vsync_b_clks_0           <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).vsync_b_clks_0;
+      s_vsync_b_lines_0          <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).vsync_b_lines_0;
+      s_trisync_en               <= sync_config(s_timing, s_half_rate, G_HALF_WIDTH).trisync_en;
     end if;
   end process;
 
@@ -400,7 +392,8 @@ begin
   begin
     if rising_edge(clk) then
       s_timing_d <= s_timing;
-      if s_timing /= s_timing_d then
+      s_half_rate_d <= s_half_rate;
+      if s_timing /= s_timing_d or (G_HALF_WIDTH and s_half_rate /= s_half_rate_d) then
         s_timing_change <= '1';
       else
         s_timing_change <= '0';
@@ -469,21 +462,27 @@ begin
         end if;
       end if;
 
-      -- AVID (active video) gate.
-      if s_v_eff_clks_r > s_h_active_start and s_v_eff_clks_r <= s_h_active_end then
-        s_avid_h <= '1';
-      else
-        s_avid_h <= '0';
-      end if;
-
-      if s_v_eff_lines_r > s_v_active_start and not
-         (s_v_eff_lines_r > s_v_field2_blank_start and s_v_eff_lines_r <= s_v_field2_blank_end) then
+      -- AVID (active video) gate. The H compare is registered once, like
+      -- HSYNC, so the first active sample is exactly (clocks_per_line -
+      -- frame_width - h_front_porch) clocks after the HSYNC leading edge
+      -- (0H). The V window term is registered on its own a clock earlier
+      -- (it lags the line counter by one clock, which only matters at the
+      -- line wrap, never inside the H window) so the compare stays shallow
+      -- for timing (Chromagnon Rev K closes 75 MHz by a hair). Until
+      -- 2026-12-17 the H term was registered too and ANDed in a second
+      -- stage, which opened AVID one clock late in every format (ramp
+      -- origin on active video, Lars 2026-12-17).
+      if (s_v_eff_lines_r >= s_v_f1_first and s_v_eff_lines_r <= s_v_f1_last) or
+         (s_v_eff_lines_r >= s_v_f2_first and s_v_eff_lines_r <= s_v_f2_last) then
         s_avid_v <= '1';
       else
         s_avid_v <= '0';
       end if;
-
-      s_avid <= s_avid_h and s_avid_v;
+      if s_v_eff_clks_r > s_h_active_start and s_v_eff_clks_r <= s_h_active_end and s_avid_v = '1' then
+        s_avid <= '1';
+      else
+        s_avid <= '0';
+      end if;
 
     end if;
   end process;

@@ -40,4 +40,7 @@ package core_config_pkg is
   constant C_HDMI_TX_422_STYLE3 : boolean := true;
   constant C_HDMI_STYLE3_CB_FIRST : boolean := true;
   constant C_HDMI_TX_LIMITED : boolean := false;
+  -- Half-width 1080p50 / 59.94 / 60 (timing id 0xF, ABI 1.1): only the HD
+  -- standalone bitstream elaborates it (Sync Out tri-level + RGB 1V).
+  constant C_ENABLE_HALF_WIDTH : boolean := false;
 end package core_config_pkg;

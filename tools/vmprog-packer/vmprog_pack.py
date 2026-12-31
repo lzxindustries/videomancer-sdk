@@ -103,6 +103,12 @@ class HeaderFlags:
 class TOCEntryFlags:
     NONE = 0x00000000
     COMPRESSED_DEFLATE = 0x00000001
+    # SDK ABI 1.1 (2026-12-17): the bitstream was built with the half-width
+    # core, so the firmware runs timing 0xF (half-width 1080p50 / 59.94 / 60)
+    # with it. Set on every hd_standalone bitstream this SDK packs: pack only
+    # bitstreams built with this SDK, as build_programs.sh does. Readers that
+    # predate the flag test bit 0 only.
+    HALF_WIDTH_CORE = 0x00000002
 
 # Hardware compatibility flags
 HARDWARE_FLAGS_MAP = {
@@ -536,6 +542,9 @@ def build_vmprog_package(input_dir: Path, output_path: Path, sign: bool = True, 
                 ratio = len(compressed) / len(bitstream.data) * 100
                 print(f"  Compressed {bitstream.path.name}: {len(bitstream.data)} -> {len(compressed)} bytes ({ratio:.1f}%)")
 
+        if bitstream.entry_type == TOCEntryType.BITSTREAM_HD_STANDALONE:
+            entry_flags |= TOCEntryFlags.HALF_WIDTH_CORE
+
         compressed_bitstreams.append((stored_data, entry_flags, uncompressed_size))
 
     # Build signed descriptor
@@ -857,7 +866,9 @@ def validate_vmprog_package(filepath: Path, verify_hashes: bool = True) -> bool:
 
         print(f"\nEntry {i}: {entry_type_name}")
         print(f"  Type: {entry_type}")
-        print(f"  Flags: 0x{entry_flags:08X}{' (compressed)' if is_compressed else ''}")
+        is_half_width = (entry_flags & TOCEntryFlags.HALF_WIDTH_CORE) != 0
+        notes = [n for n, on in (("compressed", is_compressed), ("half-width core", is_half_width)) if on]
+        print(f"  Flags: 0x{entry_flags:08X}{(' (' + ', '.join(notes) + ')') if notes else ''}")
         print(f"  Offset: {payload_offset}")
         print(f"  Size: {payload_size}")
         if is_compressed:

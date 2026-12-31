@@ -123,6 +123,12 @@ namespace lzx {
     {
         none = 0x00000000,
         compressed_deflate = 0x00000001,  ///< Payload is raw DEFLATE compressed (RFC 1951, wbits=10)
+        /// SDK ABI 1.1 (2026-12-17): this bitstream was built with the
+        /// half-width core (video_sync_generator G_HALF_WIDTH), so it runs
+        /// timing ID 0xF, half-width 1080p50 / 59.94 / 60. The packer sets it
+        /// on every hd_standalone bitstream. Readers that predate it ignore it:
+        /// they test bit 0 only.
+        half_width_core = 0x00000002,
     };
 
     // Signed descriptor flags
@@ -899,6 +905,16 @@ namespace lzx {
                 static_cast<uint32_t>(vmprog_toc_entry_flags_v1_0::compressed_deflate)) != 0;
     }
 
+    /// @brief Check if a TOC bitstream entry was built with the half-width core.
+    ///
+    /// @param entry TOC entry to check
+    /// @return true if the entry has vmprog_toc_entry_flags_v1_0::half_width_core
+    inline bool is_toc_entry_half_width_core(const vmprog_toc_entry_v1_0& entry) noexcept
+    {
+        return (static_cast<uint32_t>(entry.flags) &
+                static_cast<uint32_t>(vmprog_toc_entry_flags_v1_0::half_width_core)) != 0;
+    }
+
     /// @brief Get the uncompressed payload size for a TOC entry.
     ///
     /// For compressed entries, returns the original uncompressed size.
@@ -1121,7 +1137,10 @@ namespace lzx {
         }
 
         // Validate supported_timings bitmask (only bits 0-14 are valid timing IDs)
-        // Bit 15 corresponds to the reserved timing ID (0xF) and must not be set.
+        // Bit 15 corresponds to timing ID 0xF and must not be set: half-width
+        // 1080p (0xF, ABI 1.1) is not something a program opts in to. Every
+        // program built with the half-width core runs it; see
+        // is_timing_supported() and vmprog_toc_entry_flags_v1_0::half_width_core.
         // A value of 0x0000 means "all timings supported" (backward compatible default).
         if (config.supported_timings & 0x8000u) {
             return vmprog_validation_result::reserved_field_not_zero;
@@ -1551,11 +1570,15 @@ namespace lzx {
     /// @brief Full bitmask with all 15 valid timing bits set (bits 0-14).
     constexpr uint16_t vmprog_supported_timings_every = 0x7FFF;
 
+    /// @brief HD timing bits (1,2,3,5,6,7,9,A,B,D,E).
+    constexpr uint16_t vmprog_supported_timings_hd_mask = 0x6EEE;
+
     /**
      * @brief Convert a video_timing_id enum value to its bitmask bit.
      *
      * @param timing_id 4-bit video timing ID (0x0 – 0xE)
-     * @return Bitmask with the corresponding bit set, or 0 if reserved (0xF)
+     * @return Bitmask with the corresponding bit set, or 0 for 0xF (half-width
+     *         1080p has no bit: see is_timing_supported())
      */
     inline constexpr uint16_t timing_id_to_mask(uint8_t timing_id) {
         if (timing_id > 14) return 0;
@@ -1568,11 +1591,27 @@ namespace lzx {
      * When supported_timings == 0 the program supports all timings (backward
      * compatible with packages that pre-date the field).
      *
+     * Timing 0xF (half-width 1080p50 / 59.94 / 60, ABI 1.1) has no opt-in bit
+     * (Lars, 2026-12-17: every program runs it). It runs when the package's
+     * hd_standalone bitstream was built with the half-width core (TOC flag
+     * half_width_core) and the program runs HD at all (mask 0, or any HD
+     * timing bit). A package built before ABI 1.1 has no half-width generator
+     * in its bitstream and never runs 0xF; rebuilding it with the SDK is enough.
+     *
      * @param supported_timings The supported_timings bitmask from the config
-     * @param timing_id 4-bit video timing ID to test (0x0 – 0xE)
+     * @param timing_id 4-bit video timing ID to test (0x0 – 0xF)
+     * @param half_width_core True when the hd_standalone TOC entry has the
+     *        half_width_core flag (false when unknown: then 0xF never runs)
      * @return true if the timing is supported
      */
-    inline constexpr bool is_timing_supported(uint16_t supported_timings, uint8_t timing_id) {
+    inline constexpr bool is_timing_supported(uint16_t supported_timings, uint8_t timing_id,
+                                              bool half_width_core = false) {
+        if (timing_id == 15) {
+            return half_width_core
+                && (supported_timings == vmprog_supported_timings_all
+                    || (supported_timings & vmprog_supported_timings_hd_mask) != 0);
+        }
+        if (timing_id > 15) return false;
         if (supported_timings == vmprog_supported_timings_all) return true;
         return (supported_timings & timing_id_to_mask(timing_id)) != 0;
     }
@@ -1591,8 +1630,7 @@ namespace lzx {
     inline constexpr bool has_hd_timings(uint16_t supported_timings) {
         if (supported_timings == vmprog_supported_timings_all) return true;
         // HD timing bits: 1,2,3,5,6,7,9,A,B,D,E → mask 0x6EEE
-        constexpr uint16_t hd_mask = 0x6EEE;
-        return (supported_timings & hd_mask) != 0;
+        return (supported_timings & vmprog_supported_timings_hd_mask) != 0;
     }
 
     /**

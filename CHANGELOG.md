@@ -7,34 +7,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- **Value labels on knobs and the fader: documentation** - `value_labels`
-  is accepted on a knob or the fader (2-16 labels), not only on a toggle.
-  `docs/ai-program-generation-guide.md` said `value_labels` was for toggles
-  and `control_mode` for knobs and faders; corrected. Label Mode in
-  `docs/toml-config-guide.md` now says how a program reads a labelled knob:
-  the register still carries the full 10-bit value and the step is its top
-  bits (2, 3 or 4 bits for 4, 8 or 16 labels). Firmware 1.0.4 and earlier
-  shows the label text only for 2-label parameters and a number from 0 to
-  count - 1 for more; later firmware shows the label. No change to the
-  `.vmprog` format or to any program.
+Next release: minor (1.1.0), not a patch. Programs see the ramp-origin change
+below. The version is set by the release tag.
 
-- **4:2:2 chroma phase taken from HSYNC (firmware 1.0.3)** - the core's
-  4:4:4 to 4:2:2 packers (`yuv444_30b_to_yuv422_20b`,
-  `gbr444_30b_to_gbr422_20b`) restart the Cb/Cr phase at each output hsync,
-  anchored by the hsync-to-avid parity core_top measures on the program
-  input (`G_HSYNC_PHASE`, `i_hsync_avid_parity`). The ADV7513 and ADV7393
-  count the pairs from HSYNC; before, a program whose `data_out.avid` was an
-  odd number of clocks off its `data_out.hsync_n`, or held high (a mix stage
-  with `enable => '1'`), turned hue to its complement. Programs whose avid
-  leaves with their hsync give the same output as before. Rebuild a program
-  to pick up the fix.
-  - `tests/vhdl/run_program_latency.py <program_dir> --config hd_hdmi` measures
-    a program's hsync and avid latency in GHDL (FAIL_ODD, FAIL_AVID).
-  - `tests/vhdl/tb_yuv422_hsync_phase.vhd` checks the packer on well-formed and
-    malformed streams.
-  - Keep `data_out.avid` delayed by the same number of clocks as
-    `data_out.hsync_n` and the data.
+- **Core: 4:2:2 chroma phase taken from HSYNC (Discord 2026-12-16/19)**
+  - Users saw a blue tint (hue turned to its complement, also at mix 0) on
+    Combing, Flock and Teletect Enhancer, HDMI in 1080i/1080p, HDMI out.
+  - Cause: the ADV7513 (DE generated from HSYNC) and the ADV7393 count the
+    Cb/Cr pairs from HSYNC, while the core's 4:4:4 to 4:2:2 packers started
+    their phase from the program's avid. A program whose avid leaves an odd
+    number of clocks off its hsync swaps Cb and Cr; one whose avid is held
+    high (mix-stage `enable` tied to '1') gets a phase set by where the
+    stream happened to start, so each load was a coin flip.
+  - `tests/vhdl/run_program_latency.py` measures this in GHDL: of 344
+    official library programs, 38 have an odd avid/hsync offset and about
+    225 hold avid high.
+  - Fix: `yuv444_30b_to_yuv422_20b` and `gbr444_30b_to_gbr422_20b` take
+    `G_HSYNC_PHASE` and `i_hsync_avid_parity`; core_top measures the
+    hsync-to-avid parity on the program input and the packers restart the
+    phase at each output hsync. A program whose avid leaves with its hsync
+    gives the same output as before. `tests/vhdl/tb_yuv422_hsync_phase.vhd`
+    checks well-formed, avid-high, avid-low, odd-hsync and early-avid
+    streams at even and odd hsync-to-active distances.
+  - Takes effect when a program is rebuilt (the core is in every bitstream).
+  - Combing 1.0.2 and Flock 1.0.2 also align their dry tap, wet sample and
+    mix enable, so avid and data leave with hsync.
 
+- **Value labels on knobs and the fader (Discord 2026-12-31)**
+  - `value_labels` has always been accepted on a knob or the fader (2-16
+    labels), but the device showed the label text only for 2-label
+    parameters. A knob with more labels showed a number from 0 to count - 1,
+    and that number changed at other knob positions than the top bits a
+    program reads.
+  - Firmware after 1.0.4: the display keeps all labels of a parameter and
+    shows the one the value falls in, index = value × count / 1024. With 4, 8
+    or 16 labels that is the top 2, 3 or 4 bits of the register. Host test
+    `value_label_host_test.cpp`.
+  - `docs/ai-program-generation-guide.md` said `value_labels` was for toggles
+    and `control_mode` for knobs and faders. Corrected, with the bits to read.
+  - `docs/toml-config-guide.md`: Label Mode says how the program reads a
+    labelled knob.
+  - No change to the `.vmprog` format or to any program.
+
+- **Firmware behaviour change: ramps start at active video (Lars 2026-12-17)**
+  - The standalone sync generator opens AVID on each field's first active
+    line:
+    - 525i: 21 / 283
+    - 625i: 23 / 336
+    - 480p: 43
+    - 576p: 45
+    - 720p: 26
+    - 1080i: 21 / 584
+    - 1080p: 42
+  - These follow BT.656, BT.1358, ST 296 and ST 274. Before, all V blanking
+    was lumped at the top of each field, so AVID opened 1-5 lines late.
+  - AVID now opens on the first active sample, (h_total - h_active - h_front)
+    clocks after HSYNC. It was one clock late in every format.
+  - Line and sample counts are unchanged. A program's H and V ramps therefore
+    start one sample left and 1-5 lines up, and end the same amount earlier.
+  - Analog in, SD: the ADV7181C's NTSC V bit now ends a line later in field 1
+    (0xE6 = 0x84), so active video opens on line 21.
+  - New: `config/video_active_window.yaml`, its generated
+    `C_VIDEO_AVID_WINDOW_ARRAY`, and the VUnit bench
+    `tb_video_sync_gen_ramp_origin`, with a pass/fail check per format.
+  - 525i H: AVID opens 122 clocks after HSYNC, per BT.656 (Lars, RO4). It
+    was 119, the CEA-861 480i position (`video_timings.yaml` h_front 19 is
+    now 16). The ADV7513 DE moved with it (hsync_placement 16, hsync_delay
+    121), so HDMI still opens DE on the first active sample; vmtest
+    `timings.py` is regenerated. With the one-clock fix, the 525i ramp origin
+    moves right by 2 samples.
+  - Chromagnon Rev K uses the same generator and ADV7181C driver, so its
+    ramps move the same way once its bitstreams are rebuilt.
+- **Half-width 1080p50 / 59.94 / 60 (ABI 1.1, additive)** — timing ID 0xF,
+  formerly reserved, is `C_1080P_HALF`: 960×1080 progressive at 74.25 MHz
+  (74.25/1.001 at 59.94), 1100 clocks a line (1320 at 50 Hz), 1125 lines. The
+  rate is in register 0x08 bits [5:4]. Every program runs it; there is no
+  opt-in (Lars). `supported_timings` bit 15 stays reserved. The firmware runs
+  0xF with any program that runs an HD timing when the hd_standalone
+  bitstream it loads has the new TOC flag `half_width_core` (0x2), which
+  `vmprog_pack.py` sets on every hd_standalone bitstream. Old packages never
+  run 0xF on new firmware (rebuild them; no source change). New packages load
+  unchanged on old firmware and LZX Connect, which test TOC flag bit 0 only.
+  HDMI out: the ADV7513 repeats each pixel (clock x2) and sends standard
+  1920x1080p60 / 59.94 / 50 (VIC 16 / 31); new `adv7513::configure_half_width`.
+  Analog-in reference adoption stays off until the bench passes: `core_top`
+  asserts half-width only in a standalone config. `video_sync_generator` gains `G_HALF_WIDTH` and a
+  `half_rate` port; only the HD standalone core config enables it
+  (`C_ENABLE_HALF_WIDTH`), so every other bitstream elaborates as before.
+  Parameters live in `config/video_timings_half_width.yaml`, generated into
+  their own marked regions; the half-width work leaves timings 0x0-0xE as they were. `video_timing_id`
+  gains `_1080p_half` (`reserved` stays as an alias). New VUnit bench
+  `tb_video_sync_gen_half_width`.
 - **Program categories** — 18 categories in six families replace the 37 used
   since multi-category support: Utility, Color, Mix, Analog, Glitch, Mosaic,
   Warp, Mirror, Time, Edges, Print, Material, Computer, Camera, Arcade, Scene,

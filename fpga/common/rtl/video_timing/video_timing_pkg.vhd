@@ -33,7 +33,7 @@ package video_timing_pkg is
 
   subtype t_video_timing_id is std_logic_vector(C_VIDEO_TIMING_ID_WIDTH - 1 downto 0);
 
-  -- BEGIN GENERATED video-timings:vhdl_timing_id_constants yaml-sha256:4f5d7862d543
+  -- BEGIN GENERATED video-timings:vhdl_timing_id_constants yaml-sha256:f1d0f5c8bce0
   constant C_NTSC      : t_video_timing_id := "0000"; -- 0
   constant C_PAL       : t_video_timing_id := "1000"; -- 8
   constant C_480P      : t_video_timing_id := "0100"; -- 4
@@ -50,6 +50,19 @@ package video_timing_pkg is
   constant C_1080P24   : t_video_timing_id := "0011"; -- 3
   constant C_1080P2398 : t_video_timing_id := "1001"; -- 9
   -- END GENERATED video-timings:vhdl_timing_id_constants
+
+  -- Half-width 1080p50 / 59.94 / 60 (ABI 1.1, 2026-12-17): the reserved id
+  -- 0xF is one raster for programs, 960 x 1080 progressive, 1125 lines.
+  -- The rate is in registers_in(8)(5 downto 4) (t_half_rate); only the
+  -- core reads it. Bitstreams elaborate it only where core_config_pkg sets
+  -- C_ENABLE_HALF_WIDTH (hd_standalone).
+  -- BEGIN GENERATED video-timings:vhdl_half_width_constants yaml-sha256:302fd43878c0
+  constant C_1080P_HALF    : t_video_timing_id := "1111"; -- 15
+  subtype t_half_rate is std_logic_vector(1 downto 0);
+  constant C_HALF_RATE_60  : t_half_rate := "00"; -- 1080p60h
+  constant C_HALF_RATE_5994: t_half_rate := "01"; -- 1080p59.94h
+  constant C_HALF_RATE_50  : t_half_rate := "10"; -- 1080p50h
+  -- END GENERATED video-timings:vhdl_half_width_constants
 
   type t_video_timing_port is record
     avid          : std_logic;
@@ -112,7 +125,7 @@ end package;
 package body video_timing_pkg is
 
   function dual_ext_sync_delay_clks(timing : t_video_timing_id) return unsigned is
-  -- BEGIN GENERATED video-timings:vhdl_dual_ext_sync_delay yaml-sha256:4f5d7862d543
+  -- BEGIN GENERATED video-timings:vhdl_dual_ext_sync_delay yaml-sha256:f1d0f5c8bce0
   begin
     if timing = C_PAL then
       return C_DUAL_EXT_SYNC_DELAY_PAL;

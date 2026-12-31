@@ -175,6 +175,8 @@ architecture rtl of core_top is
   constant C_SYNC_POST_CLKS : integer := C_CORE_SYNC_POST_DELAY * boolean'pos(not C_ENABLE_DUAL);
   signal s_sync_clk            : std_logic := '0';
   signal s_sync_timing_id      : t_video_timing_id := (others => '0');
+  -- Half-width 1080p rate (0x08[5:4], ABI 1.1); read only with C_ENABLE_HALF_WIDTH.
+  signal s_sync_half_rate      : t_half_rate := (others => '0');
   signal s_sync_ref_hsync_n    : std_logic := '1';
   signal s_sync_ref_vsync_n    : std_logic := '1';
   signal s_sync_phase_advance  : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
@@ -933,6 +935,7 @@ begin
   begin
     if rising_edge(vid_clk) then
       s_sync_timing_id <= s_video_timing_id;
+      s_sync_half_rate <= s_spi_ram_d(8)(5 downto 4);
       s_sync_phase_advance <= resize(
         sync_out_phase_advance_clks(s_spi_ram_d(9), C_SYNC_POST_CLKS, s_spi_ram_d(10)),
         C_VIDEO_SYNC_DATA_WIDTH
@@ -951,11 +954,22 @@ begin
   -- G_FIELD_FROM_HSYNC is true.
   s_sync_field_n <= '1';
 
+  -- Half-width 1080p runs on the free-running standalone generator only.
+  -- Adopting an analog-in (or HDMI-in) reference at 1080p50 / 59.94 / 60
+  -- stays off until it has passed on the bench (Lars, 2026-12-17): the
+  -- half-width fsync seeds are not calibrated and the ADV7181C cannot make a
+  -- 960-wide DE. Only hd_standalone sets C_ENABLE_HALF_WIDTH; this refuses a
+  -- core config that would lock the half-width generator to a reference.
+  assert not (C_ENABLE_HALF_WIDTH and not C_ENABLE_STANDALONE)
+    report "core_top: C_ENABLE_HALF_WIDTH needs a standalone config (half-width reference adoption is gated off)"
+    severity failure;
+
   sync_out_gen : entity work.video_sync_generator
     generic map(
       G_LOCK_TO_REF   => not C_ENABLE_STANDALONE,
       G_PHASE_ADVANCE => true,
-      G_FIELD_FROM_HSYNC => true
+      G_FIELD_FROM_HSYNC => true,
+      G_HALF_WIDTH    => C_ENABLE_HALF_WIDTH
     )
     port map(
       clk                => s_sync_clk,
@@ -963,6 +977,7 @@ begin
       ref_vsync          => s_sync_ref_vsync_n,
       ref_field_n        => s_sync_field_n,
       timing             => s_sync_timing_id,
+      half_rate          => s_sync_half_rate,
       phase_advance_clks => s_sync_phase_advance,
       trisync_p          => s_o_trisync_out_p,
       trisync_n          => s_o_trisync_out_n,
@@ -1286,9 +1301,58 @@ begin
 
     o_vid_enc_d(15 downto 8) <= s_video_out.y(9 downto 2);
     o_vid_enc_d(7 downto 0) <= s_video_out.c(9 downto 2);
-    o_vid_enc_hsync <= not s_video_out.hsync_n;
     o_vid_enc_vsync <= not s_video_out.vsync_n;
     o_vid_enc_clk <= not vid_clk;
+
+    GEN_ENC_HSYNC : if not C_ENABLE_HALF_WIDTH generate
+      o_vid_enc_hsync <= not s_video_out.hsync_n;
+    end generate;
+
+    -- Half-width 1080p (timing C_1080P_HALF): the ADV7393 runs its 1080p30
+    -- standard with free-running counters reset by this HSYNC / VSYNC
+    -- (0x34[7] = 1). Its active window opens 192 clocks after HSYNC; the
+    -- half-width line's AVID opens 96 clocks after its own HSYNC
+    -- (clocks_per_line - frame_width - h_front_porch). Sending the encoder an
+    -- HSYNC frame_width + h_front_porch clocks after the stream's (96 clocks
+    -- ahead of the next line's) puts its window on AVID, so all 960 columns
+    -- show. Pixels and VSYNC are not moved: the encoder's data path does not
+    -- depend on HSYNC, and in RGB 1V the jack sync is the Sync Out tri-level.
+    -- Every other timing keeps the stream's HSYNC.
+    GEN_ENC_HSYNC_HALF : if C_ENABLE_HALF_WIDTH generate
+      signal s_enc_hs_n_d   : std_logic := '1';
+      signal s_enc_hs_count : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '1');
+      signal s_enc_hs_at    : unsigned(C_VIDEO_SYNC_DATA_WIDTH - 1 downto 0) := (others => '0');
+      signal s_enc_hs_half  : std_logic := '0';
+      signal s_enc_hs_pulse : std_logic := '0';
+    begin
+      p_enc_hsync_half : process (vid_clk)
+        variable v_cfg : t_video_sync_config;
+      begin
+        if rising_edge(vid_clk) then
+          v_cfg := sync_config(s_sync_timing_id, s_sync_half_rate, true);
+          s_enc_hs_at <= v_cfg.frame_width + v_cfg.h_front_porch;
+          if s_sync_timing_id = C_1080P_HALF then
+            s_enc_hs_half <= '1';
+          else
+            s_enc_hs_half <= '0';
+          end if;
+          s_enc_hs_n_d <= s_video_out.hsync_n;
+          if s_enc_hs_n_d = '1' and s_video_out.hsync_n = '0' then
+            s_enc_hs_count <= to_unsigned(1, s_enc_hs_count'length);
+          elsif s_enc_hs_count /= (s_enc_hs_count'range => '1') then
+            s_enc_hs_count <= s_enc_hs_count + 1;
+          end if;
+          if s_enc_hs_count = s_enc_hs_at then
+            s_enc_hs_pulse <= '1';
+          elsif s_enc_hs_count = s_enc_hs_at + v_cfg.hsync_clks_0 - v_cfg.hsync_clks_1 then
+            s_enc_hs_pulse <= '0';
+          end if;
+        end if;
+      end process;
+
+      o_vid_enc_hsync <= s_enc_hs_pulse when s_enc_hs_half = '1'
+                         else not s_video_out.hsync_n;
+    end generate;
 
     GEN_YUV : if not C_CORE_GBR generate
       o_hdmi_tx_d(23 downto 14) <= s_video_out.y(9 downto 0);

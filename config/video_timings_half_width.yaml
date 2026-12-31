@@ -1,0 +1,276 @@
+schema: 1
+title: Videomancer half-width 1080p50 / 59.94 / 60 timings (ABI 1.1 extension)
+description: 'The three half-width 1080p timings Lars approved on 2026-12-17. Kept apart from video_timings.yaml so the
+  15 existing timings and every region generated from them stay byte-identical. gen_video_timings.py renders these
+  into their own regions (yaml-sha256 of this file). Design and gate verdict:
+  products/standalone_devices/videomancer/requirements/docs/1080p50-60-half-width.md.'
+decisions:
+- 'HW1 2026-12-17 (Lars): 74.25 or 74.25/1.001 MHz, 1100 clocks a line (1320 at 50 Hz), 960 active, 1125 lines,
+  progressive. Line rate, frame rate, line count and V timing are real 1080p; horizontal resolution halves.'
+- 'HW2 2026-12-17 (Lars): analog output in RGB 1V mode only (RGB on the DACs, sync from the FPGA Sync Out jack). The
+  ADV7393 cannot make the tri-level of these lines (Component Video Out design-plan.md, Half-width 1080p50-60),
+  so YPbPr, YYY, SOG, CVBS and S-Video stay at 1080p30 at most.'
+- 'HW3 2026-12-17 (ABI 1.1): the three share timing id 0xF (the slot that was reserved), C_1080P_HALF. Programs
+  read registers_in(8)(3 downto 0) = "1111" and see one raster, 960 x 1080 progressive. The rate is in
+  registers_in(8)(5 downto 4) (half_rate): 0 = 60, 1 = 59.94, 2 = 50; only the core needs it.'
+- 'HW4 2026-12-17 (Lars, supersedes the bit-15 opt-in of HW3): every program runs half-width; there is no opt-in.
+  supported_timings bit 15 stays reserved. The firmware runs 0xF with any program that runs an HD timing when the
+  hd_standalone bitstream it loads carries the TOC flag half_width_core (0x2), which vmprog_pack.py sets on every
+  hd_standalone bitstream built with this SDK. Older packages never run 0xF on new firmware; new packages load
+  unchanged on older firmware and on LZX Connect (they test TOC flag bit 0 only).'
+- 'HW5 2026-12-17 (Lars): HDMI out uses ADV7513 pixel repetition. The FPGA sends the 960-sample line at 74.25 MHz
+  (4:2:2, HSYNC / VSYNC as for every HD timing); the ADV7513 multiplies the clock by 2 (0x3B = 0x48: manual, PLL x2,
+  repetition value x1 to the sink) and sends standard 1920 x 1080p60 / 59.94 / 50, VIC 16 / 16 / 31, at 148.5 MHz
+  TMDS. The sink is told no repetition (VIC 16 / 31 allow none), so it sees each sample twice. The DE generator
+  counts input pixels (as the SD x2 path does): adv7513 below is the ST 274 1080p50 / 60 position halved. Output is
+  4:4:4 so each repeated pixel carries its own Cb and Cr. Bench items: picture edges, chroma, VIC on a sink.'
+- 'HW6 2026-12-17 (Lars): no analog-in (or HDMI-in) reference adoption at half-width until it has passed on the
+  bench. The half-width generator is in hd_standalone only, which free-runs; core_top asserts that
+  C_ENABLE_HALF_WIDTH comes only with a standalone config, and the firmware has no input path that selects 0xF.'
+notes:
+- 'sync_gen: the ST 274 1080p50 / 60 waveform has the same sample counts as 1080p25 / 30 (2640 / 2200 a line), so
+  every H position here is the 1080p25 / 30 entry''s, halved from the line start ((x - 1) / 2 + 1, rounded down):
+  tri-level 22 + 22 clocks (0.296 us at 74.25 MHz), broad-pulse serration 1..67, csync low over the last 22
+  clocks. Line counts are unchanged.'
+- 'fsync_clks is the generator''s seed at the reference V event; it absorbs a pipeline delay counted in clocks, so
+  it keeps the 1080p25 / 30 offset from the line end (42 clocks), not half of it. It matters only with
+  G_LOCK_TO_REF (analog-in reference adoption, not built yet); bench-calibrate it as R8 did for SD.'
+- 'adv7393_standard: the encoder runs its 1080p30 standard (0x30 = 0x78 with the timing bits) with 0x34[7] = 1,
+  free-running counters reset by the FPGA HSYNC / VSYNC. Its active window opens 192 clocks after HSYNC, so the
+  core delays the encoder HSYNC by frame_width + h_front_porch clocks (= 96 clocks ahead of the line''s 0H): all
+  960 columns show. The encoder''s own sync is not used (RGB 1V carries none).'
+timing_id: 15
+vhdl: C_1080P_HALF
+abi_enum: _1080p_half
+abi_string: 1080p_half
+abi_comment: 1080p half-width (960 active, 50 / 59.94 / 60 Hz, rate in bits 5:4)
+abi_table_desc: 1080p half-width, 960 x 1080, 50 / 59.94 / 60 Hz
+timings:
+- half_rate: 0
+  name: 1080p60h
+  shell_name: 1080p60h
+  ui_name: 1080p60 (half-width)
+  vhdl_rate: C_HALF_RATE_60
+  class: hd
+  interlaced: false
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 74250000
+    den: 1
+  raster:
+    h_total: 1100
+    v_total: 1125
+    h_active: 960
+    v_active: 1080
+    h_front: 44
+    hs_width: 22
+    v_front: 4
+    vs_lines: 5
+  field:
+    rate_x100: 6000
+    height: 1080
+  adv7393_standard: smpte_274m_7_smpte274m_8_1080p30_1080p2997
+  adv7513:
+    vic: 16
+    hsync_placement: 44
+    hsync_duration: 22
+    vsync_placement: 4
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 95
+    vsync_delay: 41
+    interlace_offset: 0
+    width: 960
+    height: 1080
+  sync_gen:
+    fsync_clks: 1058
+    fsync_lines: 4
+    hsync_clks_0: 23
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 1079
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 67
+    csync_serration_b_clks_1: 1057
+    csync_serration_b_clks_0: 1079
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 1
+- half_rate: 1
+  name: 1080p59.94h
+  shell_name: 1080p5994h
+  ui_name: 1080p59.94 (half-width)
+  vhdl_rate: C_HALF_RATE_5994
+  class: hd
+  interlaced: false
+  drop_frame: true
+  top_field_first: true
+  pixel_clock:
+    num: 74250000000
+    den: 1001
+  raster:
+    h_total: 1100
+    v_total: 1125
+    h_active: 960
+    v_active: 1080
+    h_front: 44
+    hs_width: 22
+    v_front: 4
+    vs_lines: 5
+  field:
+    rate_x100: 5994
+    height: 1080
+  adv7393_standard: smpte_274m_7_smpte274m_8_1080p30_1080p2997
+  adv7513:
+    vic: 16
+    hsync_placement: 44
+    hsync_duration: 22
+    vsync_placement: 4
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 95
+    vsync_delay: 41
+    interlace_offset: 0
+    width: 960
+    height: 1080
+  sync_gen:
+    fsync_clks: 1058
+    fsync_lines: 4
+    hsync_clks_0: 23
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 1079
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 67
+    csync_serration_b_clks_1: 1057
+    csync_serration_b_clks_0: 1079
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 1
+- half_rate: 2
+  name: 1080p50h
+  shell_name: 1080p50h
+  ui_name: 1080p50 (half-width)
+  vhdl_rate: C_HALF_RATE_50
+  class: hd
+  interlaced: false
+  drop_frame: false
+  top_field_first: true
+  pixel_clock:
+    num: 74250000
+    den: 1
+  raster:
+    h_total: 1320
+    v_total: 1125
+    h_active: 960
+    v_active: 1080
+    h_front: 264
+    hs_width: 22
+    v_front: 4
+    vs_lines: 5
+  field:
+    rate_x100: 5000
+    height: 1080
+  adv7393_standard: smpte_274m_7_smpte274m_8_1080p30_1080p2997
+  adv7513:
+    vic: 31
+    hsync_placement: 264
+    hsync_duration: 22
+    vsync_placement: 4
+    vsync_duration: 5
+    hsync_polarity: true
+    vsync_polarity: true
+    hsync_delay: 95
+    vsync_delay: 41
+    interlace_offset: 0
+    width: 960
+    height: 1080
+  sync_gen:
+    fsync_clks: 1278
+    fsync_lines: 4
+    hsync_clks_0: 23
+    hsync_clks_1: 1
+    hsync_clks_b_0: 0
+    hsync_clks_b_1: 0
+    csync_clks_0: 1299
+    csync_clks_1: 1
+    csync_2x_a_clks_1: 0
+    csync_2x_a_clks_0: 0
+    csync_2x_b_clks_1: 0
+    csync_2x_b_clks_0: 0
+    eq_pulses_a_clks_1: 0
+    eq_pulses_a_lines_1: 0
+    eq_pulses_a_clks_0: 0
+    eq_pulses_a_lines_0: 0
+    eq_pulses_b_clks_1: 0
+    eq_pulses_b_lines_1: 0
+    eq_pulses_b_clks_0: 0
+    eq_pulses_b_lines_0: 0
+    csync_serration_a_clks_1: 1
+    csync_serration_a_clks_0: 67
+    csync_serration_b_clks_1: 1058
+    csync_serration_b_clks_0: 1299
+    csync_serration_c_clks_1: 0
+    csync_serration_c_clks_0: 0
+    csync_serration_d_clks_1: 0
+    csync_serration_d_clks_0: 0
+    vsync_a_clks_1: 1
+    vsync_a_lines_1: 1
+    vsync_a_clks_0: 1
+    vsync_a_lines_0: 6
+    vsync_b_clks_1: 0
+    vsync_b_lines_1: 0
+    vsync_b_clks_0: 0
+    vsync_b_lines_0: 0
+    trisync_en: 1

@@ -153,6 +153,9 @@ VIDEO_TIMING_ID_MAP = {
     '576p':       0xC,
     '1080p2997':  0xD,
     '720p60':     0xE,
+    # 0xF (half-width 1080p50 / 59.94 / 60, ABI 1.1) is not listed: no program
+    # opts in to it. Every program built with this SDK runs it (vmprog_pack.py
+    # flags its hd_standalone bitstream half_width_core), so bit 15 stays reserved.
 }
 
 # Global flag for quiet mode
