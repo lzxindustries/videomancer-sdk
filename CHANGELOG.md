@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Value labels on knobs and the fader: documentation** - `value_labels`
+  is accepted on a knob or the fader (2-16 labels), not only on a toggle.
+  `docs/ai-program-generation-guide.md` said `value_labels` was for toggles
+  and `control_mode` for knobs and faders; corrected. Label Mode in
+  `docs/toml-config-guide.md` now says how a program reads a labelled knob:
+  the register still carries the full 10-bit value and the step is its top
+  bits (2, 3 or 4 bits for 4, 8 or 16 labels). Firmware 1.0.4 and earlier
+  shows the label text only for 2-label parameters and a number from 0 to
+  count - 1 for more; later firmware shows the label. No change to the
+  `.vmprog` format or to any program.
+
 - **4:2:2 chroma phase taken from HSYNC (firmware 1.0.3)** - the core's
   4:4:4 to 4:2:2 packers (`yuv444_30b_to_yuv422_20b`,
   `gbr444_30b_to_gbr422_20b`) restart the Cb/Cr phase at each output hsync,

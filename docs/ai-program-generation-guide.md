@@ -109,6 +109,11 @@ Tell Claude which physical controls should do what. The hardware provides:
 
 You don't need to assign every control. Unused ones are simply ignored.
 
+A knob or the fader can also select between named steps, for example
+"Sine", "Triangle", "Sawtooth", "Square". Ask for it as a selector with those
+names: the TOML gets a `value_labels` list and the VHDL reads the top bits of
+the register. See Label Mode in the [TOML guide](toml-config-guide.md).
+
 ### 2c. Processing vs. synthesis
 
 Tell Claude whether the program is:
@@ -167,8 +172,13 @@ Check these items before building:
 - [ ] `categories` uses valid names from [program-categories.md](program-categories.md)
 - [ ] `program_type` is `"processing"` or `"synthesis"`
 - [ ] Each `[[parameter]]` uses a valid `parameter_id`
-- [ ] `value_labels` (toggle) or `control_mode` (knob/fader) is set, not both
-- [ ] `initial_value` is in range 0–1023 for knobs/faders
+- [ ] Each parameter sets either `value_labels` (named steps: exactly 2 on a
+      toggle, 2–16 on a knob or the fader) or `control_mode` (a continuous knob
+      or fader), not both
+- [ ] A parameter with `value_labels` has no `min_value`, `max_value`,
+      `initial_value`, `display_*` or `suffix_label`; its start position is
+      `initial_value_label`
+- [ ] `initial_value` is in range 0–1023 for knobs/faders without labels
 - [ ] String fields are within [length limits](toml-config-guide.md)
 
 ### VHDL checklist
@@ -177,6 +187,9 @@ Check these items before building:
 - [ ] Uses `library ieee` + `library work` with correct packages
 - [ ] `registers_in` mapping matches the TOML parameter definitions
 - [ ] Toggle switches are extracted from `registers_in(6)` as individual bits
+- [ ] A knob or fader with `value_labels` is read by the top bits of its
+      register: `(9 downto 8)` for 4 labels, `(9 downto 7)` for 8,
+      `(9 downto 6)` for 16
 - [ ] All processes are synchronous: `if rising_edge(clk) then`
 - [ ] No explicit resets (the iCE40 has no global reset; rely on initialisation)
 - [ ] Sync signals (`hsync_n`, `vsync_n`, `field_n`, `avid`) are delayed by

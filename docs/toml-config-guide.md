@@ -204,6 +204,35 @@ value_labels = ["Sine", "Triangle", "Sawtooth", "Square"]
 initial_value_label = "Sine"
 ```
 
+#### Reading a labelled control in the program
+
+Label mode works on toggles (exactly 2 labels), knobs and the fader (2-16
+labels). The labels are for the display only. A labelled knob or fader still
+arrives in its own 10-bit register, and the program picks the step from the
+top bits. With three or more labels the register carries the full knob
+value; with two it is 0 or 1023, switching at the middle of the knob.
+
+| Labels | Bits to read |
+|--------|--------------|
+| 2 | `registers_in(n)(9)` |
+| 4 | `registers_in(n)(9 downto 8)` |
+| 8 | `registers_in(n)(9 downto 7)` |
+| 16 | `registers_in(n)(9 downto 6)` |
+
+```vhdl
+s_waveform <= unsigned(registers_in(2)(9 downto 8));  -- 0 = Sine ... 3 = Square
+```
+
+Use 2, 4, 8 or 16 labels so that each label is one value of those bits. With
+another count the display cuts the range into equal parts (label index =
+value × count / 1024, rounded down) and the program has to compare against
+the same boundaries. `programs/stic` has a 16-label knob.
+
+Firmware 1.0.4 and earlier shows the label text only for 2-label parameters;
+a knob or fader with more labels shows a number from 0 to count - 1 there.
+Later firmware shows the label of the current step. The labels are stored in
+the `.vmprog` either way, so a program needs no change.
+
 ## Important Constraints
 
 ### Parameter Mode Rules
